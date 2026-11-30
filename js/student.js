@@ -1,7 +1,7 @@
 // 학생 화면: 입장 → 대기실 → 레이스(순환 코스·아이템·충돌) → 결과
 import { getBackend, mockBanner, isMock } from './backend.js';
 import { RaceScene } from './race-renderer.js';
-import { GAME, THEMES, COLORS, EARS, ITEMS, LANE_COLORS, LANE_LABELS, mathHTML, esc, sound, drawAvatarFront, avatarURL, hashStr, fmtTime, rollItem } from './common.js';
+import { GAME, THEMES, COLORS, EARS, ITEMS, LANE_COLORS, LANE_LABELS, mathHTML, esc, sound, drawAvatarFront, avatarURL, hashStr, fmtTime, rollItem, randomNick } from './common.js';
 import { TRACK_LEN, R, JUMPS, PADS, ITEM_ROWS, BOX_RESPAWN, splitWidthAt, laneXAt, laneBaseX, padLanes, rowLanes, laneLockAt, sideOf, surfaceH, tunnelCovered, zoneAt, checkpointAbs, SHAPE_PATH, mapPoint, lapOf, hazardAt } from './track.js';
 
 const $ = (id) => document.getElementById(id);
@@ -33,7 +33,12 @@ const S = {
 const others = new Map(); // pid → { d, x } (화면 표시용으로 부드럽게)
 
 // ───────── 입장 화면 ─────────
-const draft = JSON.parse(localStorage.getItem('kmr-profile') || 'null') || { name: '', color: COLORS[Math.floor(Math.random() * COLORS.length)], ears: 'cat', theme: 'snow' };
+const draft = JSON.parse(localStorage.getItem('kmr-profile') || 'null') || { color: COLORS[Math.floor(Math.random() * COLORS.length)], ears: 'cat', theme: 'snow' };
+// 예전 버전이 기기에 남긴 이름은 지움 (공용 태블릿에서 다음 학생에게 보이지 않도록)
+if ('name' in draft) { delete draft.name; localStorage.setItem('kmr-profile', JSON.stringify(draft)); }
+// 별명: 이 방에서만 쓰는 무작위 별명 (기기에 저장하지 않음)
+let nick = randomNick();
+const showNick = () => { $('nick').textContent = nick; };
 
 function renderJoinPickers() {
   $('sw-color').innerHTML = COLORS.map((c) => `<button class="swatch ${c === draft.color ? 'sel' : ''}" style="background:${c}" data-c="${c}" aria-label="색 ${c}"></button>`).join('');
@@ -54,25 +59,30 @@ const pickTheme = async (e) => {
   if (joined) { await db.update(`rooms/${room}/players/${pid}`, { theme: v }); localStorage.setItem('kmr-profile', JSON.stringify(draft)); }
 };
 $('sw-theme').onclick = pickTheme; $('lobby-sw-theme').onclick = pickTheme;
-$('in-name').value = draft.name;
+showNick();
+$('btn-reroll').onclick = () => { nick = randomNick(new Set(), nick); showNick(); sound.move?.(); };
 if (room) { $('room-field').classList.add('hidden'); } else $('in-room').focus();
 
 $('btn-join').onclick = async () => {
   sound.unlock();
-  const name = $('in-name').value.trim().slice(0, 8);
   if (!room) room = $('in-room').value.replace(/\D/g, '');
   if (room.length !== 6) { $('join-err').textContent = '방 번호 6자리를 입력하세요'; room = ''; return; }
-  if (!name) { $('join-err').textContent = '이름을 입력하세요'; return; }
   $('btn-join').disabled = true;
   try {
     const m = await db.get(`rooms/${room}/meta`);
     if (!m) { $('join-err').textContent = '방을 찾을 수 없어요. 번호를 확인하세요'; room = params.get('room') || ''; $('btn-join').disabled = false; return; }
-    draft.name = name;
-    localStorage.setItem('kmr-profile', JSON.stringify(draft));
+    localStorage.setItem('kmr-profile', JSON.stringify(draft)); // 색·장식·탈것만 저장 (이름 없음)
     pid = idStore.getItem(`kmr-pid-${room}`) || `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
     idStore.setItem(`kmr-pid-${room}`, pid);
     const prev = await db.get(`rooms/${room}/players/${pid}`);
-    await db.update(`rooms/${room}/players/${pid}`, { name, color: draft.color, ears: draft.ears, theme: draft.theme, joinedAt: prev?.joinedAt || db.now(), online: true });
+    // 다시 들어온 학생은 쓰던 별명 그대로, 새 학생은 방 안에서 겹치지 않는 별명
+    let name = prev?.name;
+    if (!name) {
+      const taken = new Set(Object.values((await db.get(`rooms/${room}/players`)) || {}).map((p) => p?.name));
+      name = taken.has(nick) ? randomNick(taken) : nick;
+      nick = name; showNick();
+    }
+    await db.update(`rooms/${room}/players/${pid}`, { name, color: draft.color, ears: draft.ears, theme: draft.theme, online: true });
     db.onDisconnectUpdate(`rooms/${room}/players/${pid}`, { online: false });
     history.replaceState(null, '', `?room=${room}`);
     joined = true;
@@ -81,7 +91,7 @@ $('btn-join').onclick = async () => {
     console.error(err); $('join-err').textContent = '연결 오류: ' + err.message; $('btn-join').disabled = false;
   }
 };
-$('in-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btn-join').click(); });
+$('in-room').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btn-join').click(); });
 
 // ───────── 구독 ─────────
 function subscribe() {
@@ -340,7 +350,8 @@ function judge(idx) {
     sound.wrong();
     centerMsg('아쉬워요!', 'bad');
   }
-  db.set(`rooms/${room}/answers/${idx}/${pid}`, { c: choice, ok });
+  // 문제별 응답 분포만 남김: 누가 골랐는지 알 수 없도록 학생 번호 대신 무작위 열쇠로 저장
+  db.set(`rooms/${room}/answers/${idx}/a${Math.random().toString(36).slice(2, 10)}`, { c: choice, ok });
   S.resultIdx = idx; S.resultUntil = nowL() + GAME.RESULT_TIME / 1000;
   S.qi = Math.max(S.qi, idx + 1);
   publish(true);
@@ -616,7 +627,7 @@ let last = performance.now();
 function frame(tms) {
   const dt = Math.min(0.05, (tms - last) / 1000); last = tms;
   const t = nowL();
-  const st = { dist: S.dist, speed: S.speed, playerX: S.x, lean: S.lean, boost: false, slow: S.slow, me: { avatar: me || draft, name: me?.name || draft.name, theme: themeOf(me) }, others: [], hazards: [], items: false };
+  const st = { dist: S.dist, speed: S.speed, playerX: S.x, lean: S.lean, boost: false, slow: S.slow, me: { avatar: me || draft, name: me?.name || nick, theme: themeOf(me) }, others: [], hazards: [], items: false };
   let tx = S.x;
   if (db && joined && meta && me) {
     const now = effNow();

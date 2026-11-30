@@ -64,8 +64,11 @@
           <input id="in-room" class="field" inputmode="numeric" maxlength="6" placeholder="6자리 숫자" />
         </div>
         <canvas class="avatar-preview" id="av-preview" width="260" height="260"></canvas>
-        <div class="label">이름 (번호+이름 추천)</div>
-        <input id="in-name" class="field" maxlength="8" placeholder="예: 12 김민준" />
+        <div class="label">내 별명 <small style="opacity:.7">(자동으로 정해져요 · 이름은 받지 않아요)</small></div>
+        <div class="nick-row">
+          <div class="nick" id="nick" aria-live="polite"></div>
+          <button class="btn ghost nick-roll" id="btn-reroll" type="button" aria-label="별명 다시 뽑기">🎲 다시 뽑기</button>
+        </div>
         <div class="label">헬멧 색</div>
         <div class="swatches" id="sw-color"></div>
         <div class="label">헬멧 장식</div>

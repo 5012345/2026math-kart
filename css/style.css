@@ -319,3 +319,8 @@ body.locked .teacher { visibility: hidden; }
 .lock-student { font-size: 13px; color: #64748b; font-weight: 700; text-decoration: none; }
 .lock-card.shake { animation: lockShake 0.4s; }
 @keyframes lockShake { 20%, 60% { transform: translateX(-10px); } 40%, 80% { transform: translateX(10px); } }
+
+/* ── 자동 별명 ── */
+.nick-row { display: flex; gap: 8px; align-items: stretch; }
+.nick { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 900; color: #1e3a8a; background: #eef4ff; border: 3px dashed #93b4f5; border-radius: 16px; padding: 10px; min-height: 52px; }
+.nick-roll { white-space: nowrap; font-size: 16px; padding: 8px 14px; background: #fff7d6 !important; color: #92400e !important; border: 3px solid #f59e0b !important; box-shadow: 0 3px 0 #d97706 !important; }

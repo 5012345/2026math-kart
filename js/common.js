@@ -5,6 +5,7 @@ export const GAME = {
   GRID_GAP: 4.5,         // 출발 대열 줄 간격 (m) — 6코스 × 여러 줄
   GRID_FRONT: 2,         // 맨 앞줄이 출발선 뒤로 떨어진 거리 (m)
   START_GRACE: 3,
+  ROOM_KEEP_MS: 12 * 60 * 60 * 1000, // 방 기록 보관: 12시간 뒤 교사 화면을 열면 지움
   INVINCIBLE_PER: 100,   // 정답 무적 거리 = 100m × 연속 정답 수
   HAZARD_MULT: 0.7,      // 맵 장애물: 속도 30% 감소
   HAZARD_TIME: 3,        // 돌부리·웅덩이 감속 시간(초)        // 출발 직후 충돌 없는 시간 (초)
@@ -84,6 +85,16 @@ export function shuffle(arr, rnd = Math.random) {
   return a;
 }
 
+// ── 자동 별명: 학생이 이름을 입력하지 않도록 '형용사 + 동물'로 무작위 지정 (최대 8글자) ──
+export const NICK_ADJ = ['용감한', '빠른', '신나는', '똑똑한', '반짝이는', '씩씩한', '날쌘', '행복한', '멋진', '엉뚱한', '상냥한', '힘센', '졸린', '배고픈', '수줍은', '튼튼한'];
+export const NICK_ANIMAL = ['펭귄', '수달', '다람쥐', '고양이', '강아지', '판다', '여우', '토끼', '코알라', '부엉이', '돌고래', '햄스터', '거북이', '사자', '호랑이', '고래', '기린', '너구리', '오리', '치타'];
+/** 방 안에서 겹치지 않는 별명 (taken: 이미 쓰인 별명들) */
+export function randomNick(taken = new Set(), avoid = '') {
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  let nick = '';
+  for (let i = 0; i < 60; i++) { nick = `${pick(NICK_ADJ)} ${pick(NICK_ANIMAL)}`; if (!taken.has(nick) && nick !== avoid) break; }
+  return nick;
+}
 export function hashStr(s) { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
 
 /** 0.1초까지: 01:23.4 */

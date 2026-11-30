@@ -87,7 +87,7 @@ function route() {
 
 // ───────── 대기실: 참가자 ─────────
 function renderPlayers() {
-  const list = Object.entries(players).sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0));
+  const list = Object.entries(players).sort((a, b) => (a[0] < b[0] ? -1 : 1)); // 들어온 순서 (참가자 번호에 시각이 들어 있음)
   $('p-count').textContent = list.length;
   $('p-grid').innerHTML = list.map(([id, p]) => `
     <div class="p-chip ${p.online === false ? 'off' : ''}">
@@ -252,7 +252,7 @@ function renderRace() {
   const i = currentSel(); const q = quiz[i];
   const ans = answers?.[i] || {};
   const answered = Object.keys(ans).length;
-  const passedAll = nP > 0 && Object.entries(players).every(([id]) => ans[id] || (progress[id]?.q || 0) > i);
+  const passedAll = nP > 0 && Object.keys(players).every((id) => (progress[id]?.q || 0) > i);
   const showAns = revealed.has(i) || passedAll;
   // 문제 칩: 통과 인원·정답률
   $('r-chips').innerHTML = `<button class="qchip auto ${selQ == null ? 'sel' : ''}" data-q="auto">자동<small>풀고 있는 문제</small></button>` + quiz.map((_, k) => {
@@ -364,8 +364,12 @@ function renderFinal() {
   renderThemes();
   $('in-choices').value = String(cfg.maxChoices || 6); $('in-shuffle').checked = !!cfg.shuffle; $('in-items').checked = cfg.items !== false;
   $('t-loop-path').setAttribute('d', SHAPE_PATH); $('t-loop-path2').setAttribute('d', SHAPE_PATH);
+  // 지난 방은 12시간이 지나면 기록째 지우고 새 방을 만듦 (수업 기록을 오래 남기지 않도록)
   const saved = localStorage.getItem('kmr-teacher-room');
-  const code = saved && (await db.get(`rooms/${saved}/meta`)) ? saved : await createRoom();
+  const savedMeta = saved ? await db.get(`rooms/${saved}/meta`) : null;
+  let code;
+  if (savedMeta && db.now() - (savedMeta.createdAt || 0) < GAME.ROOM_KEEP_MS) code = saved;
+  else { if (savedMeta) await db.remove(`rooms/${saved}`); code = await createRoom(); }
   await openRoom(code);
   if (meta?.theme && meta.theme !== cfg.theme && meta.status === 'lobby') await db.update(`${base()}/meta`, { theme: cfg.theme });
   await loadSets();

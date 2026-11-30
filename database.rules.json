@@ -8,7 +8,7 @@
         ".write": "auth != null && $room.matches(/^[0-9]{6}$/)",
         "players": {
           "$pid": {
-            ".validate": "newData.child('name').isString() && newData.child('name').val().length <= 8"
+            ".validate": "newData.child('name').isString() && newData.child('name').val().matches(/^(용감한|빠른|신나는|똑똑한|반짝이는|씩씩한|날쌘|행복한|멋진|엉뚱한|상냥한|힘센|졸린|배고픈|수줍은|튼튼한) (펭귄|수달|다람쥐|고양이|강아지|판다|여우|토끼|코알라|부엉이|돌고래|햄스터|거북이|사자|호랑이|고래|기린|너구리|오리|치타)$/)"
           }
         }
       }
