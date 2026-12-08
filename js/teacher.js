@@ -118,14 +118,26 @@ async function loadSets() {
   try {
     const r = await fetch(`data/question-sets.json?t=${Date.now()}`, { cache: 'no-store' });
     sets = (await r.json()).sets || [];
-    $('set-note').textContent = `문제 폴더에서 ${sets.length}개 세트를 읽었어요.`;
+    setsFailed = false;
   } catch {
     sets = [];
-    $('set-note').textContent = '문제 폴더를 읽지 못했어요. "파일 직접 불러오기"를 사용하거나 README를 확인하세요.';
+    setsFailed = true;
   }
   renderSetSelect();
 }
 const allSets = () => [...sets, ...localSets];
+let setsFailed = false;
+/** 문제 세트 안내 문구: 지금 고른 세트의 문제 수와 이번에 낼 문제 수 (세트·출제 수를 바꾸면 바로 바뀜) */
+function updateSetNote() {
+  const s = allSets().find((x) => x.id === cfg.setId);
+  if (!s) {
+    $('set-note').textContent = setsFailed ? '문제 폴더를 읽지 못했어요. "파일 직접 불러오기"를 사용하거나 README를 확인하세요.' : '';
+    return;
+  }
+  const total = s.questions.length;
+  const count = Math.max(1, Math.min(Number($('in-count').value) || total, total));
+  $('set-note').textContent = `이 세트는 ${total}문제예요 · 이번 레이스에 ${count}문제를 내요.`;
+}
 function renderSetSelect() {
   const list = allSets();
   if (!list.find((s) => s.id === cfg.setId)) cfg.setId = list[0]?.id || null;
@@ -135,14 +147,16 @@ function renderSetSelect() {
 function renderSetPreview() {
   const s = allSets().find((x) => x.id === cfg.setId);
   $('btn-start').disabled = !s;
-  if (!s) { $('set-preview').innerHTML = ''; return; }
+  if (!s) { $('set-preview').innerHTML = ''; updateSetNote(); return; }
   $('in-count').max = s.questions.length;
   $('in-count').value = Math.min(cfg.count || s.questions.length, s.questions.length);
   $('set-preview').innerHTML = `<ol>${s.questions.map((q) => `<li>${q.img ? '🖼️ ' : ''}${mathHTML(q.q)} → <b>${mathHTML(q.answer)}</b></li>`).join('')}</ol>`;
+  updateSetNote();
 }
 $('set-select').onchange = (e) => { cfg.setId = e.target.value; cfg.count = 999; saveCfg(); renderSetPreview(); };
 $('btn-reload-sets').onclick = loadSets;
-$('in-count').onchange = (e) => { cfg.count = Number(e.target.value); saveCfg(); };
+$('in-count').onchange = (e) => { cfg.count = Number(e.target.value); saveCfg(); updateSetNote(); };
+$('in-count').oninput = updateSetNote;
 $('in-choices').onchange = (e) => { cfg.maxChoices = Number(e.target.value) || 6; saveCfg(); };
 $('in-shuffle').onchange = (e) => { cfg.shuffle = e.target.checked; saveCfg(); };
 $('in-items').onchange = async (e) => { cfg.items = e.target.checked; saveCfg(); await db.update(`${base()}/meta`, { items: cfg.items }); };
@@ -155,9 +169,9 @@ $('file-in').onchange = async (e) => {
     if (questions.length) { const id = `local:${f.name}:${Date.now()}`; localSets.push({ id, title, questions, local: true }); cfg.setId = id; }
     notes.push(`${f.name}: ${questions.length}문제${warnings.length ? ` (⚠ ${warnings.join(', ')})` : ''}`);
   }
-  $('set-note').textContent = notes.join(' / ');
   e.target.value = '';
   renderSetSelect();
+  if (notes.length) $('set-note').textContent = `불러온 파일 — ${notes.join(' / ')}`;
 };
 
 // ───────── 레이스 시작/진행 ─────────
