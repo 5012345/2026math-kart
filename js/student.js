@@ -289,14 +289,18 @@ function renderBanner(idx, kind) {
   if (key === bannerKey) return;
   bannerKey = key;
   $('q-tag').textContent = `Q${idx + 1}`;
-  $('q-text').innerHTML = mathHTML(q.q);
+  // 레이스 화면에서는 분수를 글자 높이로 납작하게 (\dfrac → \frac) — 문제 창이 코스를 가리지 않도록
+  const flat = (t) => String(t ?? '').replace(/\\dfrac/g, '\\frac');
+  $('q-text').innerHTML = mathHTML(flat(q.q));
   const qi = $('q-img');
   if (q.img) { qi.src = q.img; qi.classList.remove('hidden'); } else { qi.removeAttribute('src'); qi.classList.add('hidden'); }
+  $('qbanner').classList.toggle('has-img', !!q.img);
   $('img-zoom').classList.add('hidden');
   const ch = $('q-choices');
-  const cols = q.choices.length >= 5 && window.innerWidth < 760 ? 3 : q.choices.length;
+  const narrow = window.innerWidth < 760 || window.innerHeight > window.innerWidth; // 좁은 화면·세로 화면은 3칸씩 두 줄
+  const cols = q.choices.length >= 5 && narrow ? 3 : q.choices.length;
   ch.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
-  ch.innerHTML = q.choices.map((c, i) => `<div class="choice" data-i="${i}" style="--lane:${LANE_COLORS[i]}"><b>${LANE_LABELS[i]}</b><span>${mathHTML(c)}</span></div>`).join('');
+  ch.innerHTML = q.choices.map((c, i) => `<div class="choice" data-i="${i}" style="--lane:${LANE_COLORS[i]}"><b>${LANE_LABELS[i]}</b><span>${mathHTML(flat(c))}</span></div>`).join('');
   $('q-explain').classList.add('hidden');
   if (kind === 'result') revealAnswer(idx);
   highlightChoice();

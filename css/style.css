@@ -324,3 +324,24 @@ body.locked .teacher { visibility: hidden; }
 .nick-row { display: flex; gap: 8px; align-items: stretch; }
 .nick { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 900; color: #1e3a8a; background: #eef4ff; border: 3px dashed #93b4f5; border-radius: 16px; padding: 10px; min-height: 52px; }
 .nick-roll { white-space: nowrap; font-size: 16px; padding: 8px 14px; background: #fff7d6 !important; color: #92400e !important; border: 3px solid #f59e0b !important; box-shadow: 0 3px 0 #d97706 !important; }
+
+/* ── 문제 창을 낮고 넓게: 코스 시야 확보 (그림은 오른쪽 세로 칸, 눌러서 크게 보기) ── */
+#qbanner { width: min(900px, calc(100vw - 400px)); min-width: min(560px, calc(100vw - 20px)); padding: 8px 14px 10px; display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 12px; align-items: center; }
+#qbanner.has-img { grid-template-columns: minmax(0, 1fr) auto; }
+#qbanner .qrow { display: contents; }
+#qbanner .qtext { grid-column: 1; font-size: clamp(16px, 1.9vw, 23px); line-height: 1.25; }
+#qbanner .qimg { grid-column: 2; grid-row: 1 / span 4; align-self: center; max-height: min(15vh, 120px); max-width: min(22vw, 220px); }
+#qbanner .timer { grid-column: 1; height: 6px; margin: 6px 0; }
+#qbanner .choices { grid-column: 1; gap: 6px; }
+#qbanner .choice { min-height: 40px; padding: 3px 4px 3px 28px; font-size: clamp(15px, 1.8vw, 21px); }
+#qbanner .explain { grid-column: 1; margin-top: 4px; font-size: 14px; }
+#qbanner .choice .katex { font-size: 1em; }
+@media (max-width: 760px) {
+  #qbanner { width: calc(100vw - 16px); min-width: 0; }
+  #qbanner .qimg { max-height: min(14vh, 110px); max-width: 30vw; }
+}
+#qbanner .choice .katex .mfrac, #qbanner .qtext .katex .mfrac { font-size: 1.3em; }
+#qbanner .qimg { margin-top: 12px; }
+@media (orientation: portrait) {
+  #qbanner { width: calc(100vw - 16px); min-width: 0; top: min(270px, 30vh); } /* 순위표·미니맵 아래, 코스 위의 빈 하늘 */
+}
