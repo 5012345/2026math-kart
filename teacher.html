@@ -24,6 +24,15 @@
     </header>
 
     <!-- 게임 중 QR 다시 보기 (튕긴 학생 재입장용) -->
+    <div id="an-modal" class="qr-modal hidden" role="dialog" aria-label="문제 분석">
+      <div class="qr-card an-card">
+        <button class="qr-close" id="an-close" aria-label="닫기">✕</button>
+        <h2>📋 문제 분석</h2>
+        <p id="an-summary"></p>
+        <div class="an-scroll"><table class="an-table"><thead><tr><th>번호</th><th>문제와 보기별 선택 (✔ 정답 · ✖ 가장 많이 고른 오답)</th><th>정답률</th></tr></thead><tbody id="an-body"></tbody></table></div>
+        <div class="an-foot"><small>학생 답은 이름 없이 보기별 개수로만 모여요.</small><button class="btn green" id="btn-csv2">💾 엑셀(CSV)로 저장</button></div>
+      </div>
+    </div>
     <div id="qr-modal" class="qr-modal hidden" role="dialog" aria-label="입장 QR 코드">
       <div class="qr-card">
         <button class="qr-close" id="qr-close" aria-label="닫기">✕</button>
@@ -111,7 +120,7 @@
 
     <!-- 결과 -->
     <main class="t-body podium-wrap hidden" id="v-final">
-      <section class="t-col"><div class="podium" id="podium"></div></section>
+      <section class="t-col"><div class="podium" id="podium"></div><div class="awards" id="awards"></div></section>
       <section class="t-col">
         <div class="t-card scroll" style="flex:1">
           <h3>🏆 최종 순위</h3>
@@ -119,6 +128,8 @@
         </div>
         <div class="t-card"><h3>📈 문제별 정답률</h3><div class="q-acc" id="q-acc"></div></div>
         <div class="controls">
+          <button class="btn" id="btn-analysis">📋 문제 분석</button>
+          <button class="btn" id="btn-csv">💾 결과 저장</button>
           <button class="btn green" id="btn-again">🔁 같은 설정으로 다시</button>
           <button class="btn blue" id="btn-lobby">🏠 대기실로</button>
         </div>

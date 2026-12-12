@@ -2,7 +2,7 @@
 import { getBackend, mockBanner, isMock } from './backend.js';
 import { RaceScene } from './race-renderer.js';
 import { icon } from './icons.js';
-import { GAME, THEMES, COLORS, EARS, ITEMS, LANE_COLORS, LANE_LABELS, mathHTML, esc, sound, drawAvatarFront, avatarURL, hashStr, fmtTime, rollItem, randomNick, celebrate } from './common.js';
+import { GAME, THEMES, COLORS, EARS, ITEMS, LANE_COLORS, LANE_LABELS, mathHTML, esc, sound, drawAvatarFront, avatarURL, hashStr, fmtTime, rollItem, randomNick, celebrate, computeAwards } from './common.js';
 import { TRACK_LEN, R, JUMPS, PADS, ITEM_ROWS, BOX_RESPAWN, splitWidthAt, laneXAt, laneBaseX, padLanes, rowLanes, laneLockAt, sideOf, surfaceH, tunnelCovered, zoneAt, checkpointAbs, SHAPE_PATH, mapPoint, lapOf, hazardAt } from './track.js';
 
 const $ = (id) => document.getElementById(id);
@@ -46,7 +46,7 @@ const S = {
   boost: 0, pad: 0, nitro: 0, slow: 0, bump: 0, shield: 0, fog: 0, shake: 0,
   stun: null, air: null, incoming: null,
   items: [], picked: new Set(), bumpCD: {},
-  correct: 0, streak: 0, best: 0, judged: new Set(), seen: new Set(), restored: false, lastPub: 0,
+  correct: 0, streak: 0, best: 0, hits: 0, judged: new Set(), seen: new Set(), restored: false, lastPub: 0,
   curIdx: -1, curKind: null, lastTick: -1, finishedShown: false, nLanes: 4,
   qi: 0, resultIdx: -1, resultUntil: 0, finAt: 0,
 };
@@ -132,6 +132,7 @@ function subscribe() {
   }));
   unsub.push(db.on(`${base}/progress`, (v) => {
     progress = v || {};
+    if (meta?.status === 'finished' && S.finishedShown) renderMyAwards();
     if (!S.restored) {
       S.restored = true;
       const mine = progress[pid];
@@ -144,7 +145,7 @@ function subscribe() {
   }));
 }
 function restoreFrom(mine) {
-  S.dist = S.prevDist = mine.d || 0; S.correct = mine.c || 0; S.streak = mine.s || 0; S.best = mine.b || 0;
+  S.dist = S.prevDist = mine.d || 0; S.correct = mine.c || 0; S.streak = mine.s || 0; S.best = mine.b || 0; S.hits = mine.h || 0;
   if (mine.l != null) S.lane = mine.l;
   S.finAt = mine.fin || 0;
   (mine.j || '').split(',').filter(Boolean).forEach((i) => S.judged.add(Number(i)));
@@ -171,6 +172,7 @@ function updateScreens() {
   if (!joined || !meta || !me) return;
   scene.setTheme(themeOf(me));
   const st = meta.status;
+  if (st === 'finished') renderMyAwards();
   $('scr-join').classList.add('hidden');
   $('scr-lobby').classList.toggle('hidden', st !== 'lobby');
   $('hud').classList.toggle('hidden', st === 'lobby');
@@ -206,7 +208,7 @@ function resetRace() {
   S.nLanes = spot.cols; scene.lanes = spot.cols; // 첫 문제 코스 수로 미리 맞춰 둬야 자리가 옮겨지지 않음
   S.lane = spot.lane; S.goT = null;
   const start = -(GAME.GRID_FRONT + back);
-  Object.assign(S, { dist: start, prevDist: start, speed: 0, power: 0, gasUsed: false, boost: 0, pad: 0, nitro: 0, slow: 0, bump: 0, shield: 0, fog: 0, stun: null, air: null, incoming: null, items: [], correct: 0, streak: 0, best: 0, curIdx: -1, curKind: null, qi: 0, resultIdx: -1, resultUntil: 0, finAt: 0, finishedShown: false, hzSlow: 0, hzHit: null, wobUntil: 0, inSnow: false, invEnd: -1e9 });
+  Object.assign(S, { dist: start, prevDist: start, speed: 0, power: 0, gasUsed: false, boost: 0, pad: 0, nitro: 0, slow: 0, bump: 0, shield: 0, fog: 0, stun: null, air: null, incoming: null, items: [], correct: 0, streak: 0, best: 0, hits: 0, curIdx: -1, curKind: null, qi: 0, resultIdx: -1, resultUntil: 0, finAt: 0, finishedShown: false, hzSlow: 0, hzHit: null, wobUntil: 0, inSnow: false, invEnd: -1e9 });
   $('scr-final').classList.add('hidden');
   setTimeout(() => toast(`🚦 출발 위치: ${spot.row + 1}번째 줄 · ${LANE_LABELS[spot.lane]}코스${spot.row ? ` (뒷줄 보정 ${(S.creditMs / 1000).toFixed(2)}초)` : ''}`), 300);
   S.judged = new Set(); S.seen = new Set(); S.picked = new Set(); S.bumpCD = {};
@@ -475,6 +477,7 @@ function onEvents(all) {
       const gap = ev.d - S.dist;
       if (gap > 0 && gap < 400 && !invincible()) { S.fog = GAME.FOG_TIME; toast(`🌫️ ${players[ev.from]?.name || ''}님의 안개! 앞이 잘 안 보여요`); sound.fogged(); }
     } else if ((ev.type === 'bananaHit' || ev.type === 'missileHit') && ev.by === pid) {
+      S.hits++; publish(true);
       sound.hitConfirm(); toast(`${ev.type === 'bananaHit' ? '🍌' : '🚀'} ${players[ev.to]?.name || ''}님에게 명중!`);
     } else if (ev.type === 'water') {
       const gap = S.dist - ev.d;
@@ -572,7 +575,7 @@ function publish(force = false) {
   S.lastPub = now;
   db.set(`rooms/${room}/progress/${pid}`, {
     d: Math.round(S.dist * 10) / 10, v: Math.round(S.speed * 10) / 10, l: physLane(),
-    c: S.correct, s: S.streak, b: S.best, j: [...S.judged].join(','), r: meta?.raceId || '', q: S.qi, n: S.nLanes, fin: S.finAt || 0, go: S.gridOff || 0, iv: invincible() ? 1 : 0,
+    c: S.correct, s: S.streak, b: S.best, h: S.hits, j: [...S.judged].join(','), r: meta?.raceId || '', q: S.qi, n: S.nLanes, fin: S.finAt || 0, go: S.gridOff || 0, iv: invincible() ? 1 : 0,
     bo: S.boost > 0 || S.pad > 0 || S.nitro > 0 ? 1 : 0, ...fxForPublish(), t: db.now(),
   });
 }
@@ -626,6 +629,16 @@ function updateHUD(dt) {
   }).join('');
 }
 
+/** 결과 화면의 내 칭호 (레이스가 모두 끝나면 확정) */
+function renderMyAwards() {
+  const el = $('final-awards'); if (!el) return;
+  const done = meta?.status === 'finished';
+  const entries = Object.entries(players).map(([id, p]) => ({ id, p, g: progress[id] || {} }));
+  const mine = done ? computeAwards(entries, itemsOn()).filter((a) => a.ids.includes(pid)) : [];
+  el.innerHTML = mine.map((a) => `<span class="award-chip">${a.icon} ${a.title}</span>`).join('');
+  el.classList.toggle('hidden', !mine.length);
+}
+
 function showFinal() {
   S.finishedShown = true;
   publish(true);
@@ -638,6 +651,7 @@ function showFinal() {
     $('final-title').textContent = S.finAt ? '🏁 FINISH!' : '🏁 레이스 종료';
     $('final-msg').textContent = rank === 1 ? '🏆 우승! 최고의 수학 레이서!' : rank <= 3 ? '🎉 시상대에 올랐어요!' : S.correct >= (quiz?.length || 1) * 0.7 ? '👍 훌륭해요! 실력이 쑥쑥!' : '💪 다음 레이스에서 더 빨라질 거예요!';
     drawPreview($('final-av'), me);
+    renderMyAwards();
     $('scr-final').classList.remove('hidden');
     sound.music(null);
     sound.fanfare(rank === 1 ? 'win' : rank <= 3 ? 'podium' : 'good');

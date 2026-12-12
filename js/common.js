@@ -372,3 +372,25 @@ export function celebrate(level = 'win') {
     c({ ...base, particleCount: 60, spread: 70, origin: { y: 0.65 } });
   }
 }
+
+/**
+ * 오늘의 칭호 — 순위와 상관없이 잘한 점을 칭찬
+ * entries: [{ id, p: 플레이어, g: 진행(c 정답, b 최고연속, h 아이템 명중) }]
+ */
+export function computeAwards(entries, itemsOn = true) {
+  const defs = [
+    { key: 'streak', icon: '🔥', title: '연속 정답왕', val: (g) => g.b || 0, min: 2, unit: '연속' },
+    { key: 'correct', icon: '🎯', title: '정답왕', val: (g) => g.c || 0, min: 1, unit: '문제' },
+  ];
+  if (itemsOn) defs.push({ key: 'hits', icon: '💥', title: '아이템 명중왕', val: (g) => g.h || 0, min: 1, unit: '번' });
+  return defs.map((d) => {
+    const best = Math.max(0, ...entries.map((e) => d.val(e.g)));
+    if (best < d.min) return null;
+    const winners = entries.filter((e) => d.val(e.g) === best);
+    return { key: d.key, icon: d.icon, title: d.title, value: best, unit: d.unit, ids: winners.map((e) => e.id), names: winners.map((e) => e.p?.name || '') };
+  }).filter(Boolean);
+}
+/** 이름 목록을 "가, 나 외 3명"처럼 줄임 */
+export function shortNames(names, max = 2) {
+  return names.length <= max ? names.join(', ') : `${names.slice(0, max).join(', ')} 외 ${names.length - max}명`;
+}

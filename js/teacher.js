@@ -2,7 +2,7 @@
 import { getBackend, mockBanner, isMock } from './backend.js';
 import { qrSVG } from './qr.js';
 import { parseQuestionFile } from './question-parser.js';
-import { GAME, THEMES, ITEMS, LANE_COLORS, LANE_LABELS, mathHTML, esc, shuffle, avatarURL, sound, fmtTime, fmtTimeD, celebrate } from './common.js';
+import { GAME, THEMES, ITEMS, LANE_COLORS, LANE_LABELS, mathHTML, esc, shuffle, avatarURL, sound, fmtTime, fmtTimeD, celebrate, computeAwards, shortNames } from './common.js';
 import { SHAPE_PATH, mapPoint, lapOf, TRACK_LEN } from './track.js';
 import { teacherUnlock } from './teacher-lock.js';
 
@@ -370,7 +370,69 @@ function renderFinal() {
     const col = pct >= 80 ? '#16a34a' : pct >= 50 ? '#f59e0b' : '#ef4444';
     return `<div style="background:${col}" title="${esc(q.q)}">Q${i + 1}<small>${a.length ? pct + '%' : '-'}</small></div>`;
   }).join('');
+  // 오늘의 칭호
+  const aw = computeAwards(st, meta?.items !== false);
+  $('awards').innerHTML = aw.map((a) => `<div class="award"><div class="award-ic">${a.icon}</div><div class="award-t">${a.title}</div><div class="award-n">${esc(shortNames(a.names))}</div><div class="award-v">${a.value}${a.unit}</div></div>`).join('');
 }
+
+// ───────── 문제 분석 · 결과 저장 ─────────
+/** 문제별 응답 분석: 정답률, 보기별 선택 수, 가장 많이 고른 오답 */
+function analyze() {
+  return (quiz || []).map((q, i) => {
+    const a = Object.values(answers?.[i] || {});
+    const counts = q.choices.map((_, k) => a.filter((x) => x.c === k).length);
+    const ok = counts[q.answer] || 0;
+    let wrongK = -1;
+    counts.forEach((n, k) => { if (k !== q.answer && n > 0 && (wrongK < 0 || n > counts[wrongK])) wrongK = k; });
+    return { i, q, n: a.length, ok, pct: a.length ? Math.round((ok / a.length) * 100) : null, counts, wrongK };
+  });
+}
+function openAnalysis() {
+  const rows = analyze();
+  const hard = rows.filter((r) => r.n).sort((x, y) => x.pct - y.pct).slice(0, 3).filter((r) => r.pct < 80);
+  $('an-summary').innerHTML = hard.length
+    ? `다시 짚어 볼 문제: ${hard.map((r) => `<b>Q${r.i + 1}</b> (${r.pct}%)`).join(', ')}`
+    : (rows.some((r) => r.n) ? '모든 문제의 정답률이 80% 이상이에요 👏' : '아직 응답이 없어요');
+  $('an-body').innerHTML = rows.map((r) => {
+    const col = r.pct == null ? '#cbd5e1' : r.pct >= 80 ? '#16a34a' : r.pct >= 50 ? '#f59e0b' : '#ef4444';
+    const dist = r.q.choices.map((c, k) => `<span class="an-opt${k === r.q.answer ? ' ok' : ''}${k === r.wrongK ? ' bad' : ''}" style="--lane:${LANE_COLORS[k]}"><b>${LANE_LABELS[k]}</b> ${mathHTML(c)} <em>${r.counts[k]}명</em></span>`).join('');
+    return `<tr class="${hard.includes(r) ? 'hard' : ''}"><td class="an-no">Q${r.i + 1}</td><td><div class="an-q">${mathHTML(r.q.q)}</div><div class="an-opts">${dist}</div></td>
+      <td class="an-pct"><div class="an-bar"><i style="width:${r.pct ?? 0}%;background:${col}"></i></div>${r.pct == null ? '-' : r.pct + '%'}<small>${r.ok}/${r.n}명</small></td></tr>`;
+  }).join('');
+  $('an-modal').classList.remove('hidden');
+}
+function downloadCSV() {
+  const plain = (t) => String(t ?? '').replace(/\$/g, '').replace(/\\(d?frac)\{([^{}]*)\}\{([^{}]*)\}/g, '$2/$3').replace(/\\times/g, '×').replace(/\\div/g, '÷').replace(/\\[a-zA-Z]+/g, '').replace(/[{}]/g, '');
+  const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = [];
+  const title = `${meta?.setTitle || '문제 세트'} · ${new Date().toLocaleString('ko-KR')}`;
+  lines.push([cell(title)].join(','), '');
+  lines.push(['문제 번호', '문제', '정답', '응답 수', '정답 수', '정답률(%)', '가장 많이 고른 오답', '그 오답을 고른 수', ...LANE_LABELS.slice(0, 6).map((l) => `${l} 선택 수`)].map(cell).join(','));
+  analyze().forEach((r) => {
+    lines.push([`Q${r.i + 1}`, plain(r.q.q), plain(r.q.choices[r.q.answer]), r.n, r.ok, r.pct ?? '', r.wrongK >= 0 ? plain(r.q.choices[r.wrongK]) : '', r.wrongK >= 0 ? r.counts[r.wrongK] : '',
+      ...LANE_LABELS.slice(0, 6).map((_, k) => (k < r.counts.length ? r.counts[k] : ''))].map(cell).join(','));
+  });
+  lines.push('', ['순위', '별명', '정답 수', '최고 연속', '기록'].map(cell).join(','));
+  const nQ = quiz?.length || 0;
+  standings().forEach((x, idx) => {
+    const rec = x.g.fin && meta?.raceStart ? fmtTimeD(x.g.fin - meta.raceStart) : `${((x.g.d || 0) / 1000).toFixed(2)}km`;
+    lines.push([idx + 1, x.p.name, `${x.g.c || 0}/${nQ}`, x.g.b || 0, rec].map(cell).join(','));
+  });
+  const aw = computeAwards(standings(), meta?.items !== false);
+  if (aw.length) { lines.push('', ['칭호', '받은 학생', '기록'].map(cell).join(',')); aw.forEach((a) => lines.push([a.title, a.names.join(', '), `${a.value}${a.unit}`].map(cell).join(','))); }
+  const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const d = new Date(); const pad = (n) => String(n).padStart(2, '0');
+  const link = document.createElement('a');
+  link.href = url; link.download = `수학레이싱_결과_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.csv`;
+  document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+$('btn-analysis').onclick = openAnalysis;
+$('an-close').onclick = () => $('an-modal').classList.add('hidden');
+$('an-modal').onclick = (e) => { if (e.target === $('an-modal')) $('an-modal').classList.add('hidden'); };
+$('btn-csv').onclick = downloadCSV;
+$('btn-csv2').onclick = downloadCSV;
 
 // ───────── 시작 ─────────
 (async () => {
