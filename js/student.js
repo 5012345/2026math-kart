@@ -13,8 +13,9 @@ let room = (params.get('room') || '').replace(/\D/g, '');
 const idStore = isMock ? sessionStorage : localStorage;
 const scene = new RaceScene($('race'), $('signs'));
 // ───────── 저사양 모드 ─────────
-// 선생님이 켜거나(meta.lite), 이 기기에서 화면이 계속 끊기면 자동으로 켜짐 (기기에 기억)
-let autoLite = localStorage.getItem('kmr-lite') === '1';
+// 선생님이 켜거나(meta.lite), 이번 접속에서 화면이 계속 끊기면 자동으로 켜짐 (접속할 때마다 새로 판단)
+let autoLite = false;
+try { localStorage.removeItem('kmr-lite'); } catch { /* 예전 버전이 남긴 기억 지우기 */ }
 const lagMon = { acc: 0, n: 0, bad: 0 };
 function applyLite() { scene.setLite(!!meta?.lite || autoLite); }
 scene.setLite(autoLite);
@@ -25,7 +26,7 @@ function watchLag(rawDt, racing) {
   const fps = lagMon.n / lagMon.acc; lagMon.acc = 0; lagMon.n = 0;
   lagMon.bad = fps < 35 ? lagMon.bad + 1 : 0;
   if (lagMon.bad >= 3) { // 3초 연속 초당 35장 미만
-    autoLite = true; localStorage.setItem('kmr-lite', '1'); applyLite();
+    autoLite = true; applyLite();
     toast('🐢 화면이 끊겨서 가벼운 화면으로 바꿨어요');
   }
 }
