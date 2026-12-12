@@ -1,10 +1,12 @@
 // 학생 화면: 입장 → 대기실 → 레이스(순환 코스·아이템·충돌) → 결과
 import { getBackend, mockBanner, isMock } from './backend.js';
 import { RaceScene } from './race-renderer.js';
-import { GAME, THEMES, COLORS, EARS, ITEMS, LANE_COLORS, LANE_LABELS, mathHTML, esc, sound, drawAvatarFront, avatarURL, hashStr, fmtTime, rollItem, randomNick } from './common.js';
+import { icon } from './icons.js';
+import { GAME, THEMES, COLORS, EARS, ITEMS, LANE_COLORS, LANE_LABELS, mathHTML, esc, sound, drawAvatarFront, avatarURL, hashStr, fmtTime, rollItem, randomNick, celebrate } from './common.js';
 import { TRACK_LEN, R, JUMPS, PADS, ITEM_ROWS, BOX_RESPAWN, splitWidthAt, laneXAt, laneBaseX, padLanes, rowLanes, laneLockAt, sideOf, surfaceH, tunnelCovered, zoneAt, checkpointAbs, SHAPE_PATH, mapPoint, lapOf, hazardAt } from './track.js';
 
 const $ = (id) => document.getElementById(id);
+document.querySelector('.inv-ic')?.insertAdjacentHTML('beforeend', icon('star'));
 const params = new URLSearchParams(location.search);
 let room = (params.get('room') || '').replace(/\D/g, '');
 // 로컬 테스트 모드에서는 탭마다 다른 학생이 되도록 sessionStorage 사용
@@ -384,7 +386,7 @@ function renderItems() {
   const slots = $('items').querySelectorAll('.slot');
   slots.forEach((el, i) => {
     const it = S.items[i];
-    el.innerHTML = it ? `<span>${ITEMS[it].emoji}</span><small>${ITEMS[it].name}</small>` : '';
+    el.innerHTML = it ? `<span class="ic-${it}">${icon(it) || ITEMS[it].emoji}</span><small>${ITEMS[it].name}</small>` : '';
     el.classList.toggle('filled', !!it);
   });
   $('btn-drop').classList.toggle('hidden', !S.items.length);
@@ -621,6 +623,7 @@ function showFinal() {
     $('scr-final').classList.remove('hidden');
     sound.music(null);
     sound.fanfare(rank === 1 ? 'win' : rank <= 3 ? 'podium' : 'good');
+    setTimeout(() => celebrate(rank === 1 ? 'win' : rank <= 3 ? 'podium' : 'good'), rank === 1 ? 1000 : 300);
   }, 1600);
 }
 
@@ -710,7 +713,7 @@ function frame(tms) {
     // 결승선
     if (moving && quiz && S.qi >= N && N > 0 && S.dist >= N * TRACK_LEN) {
       S.finAt = db.now() - (S.creditMs || 0); publish(true); // 기록 = 실제 시간 − 뒷줄 보정
-      centerMsg('FINISH!', 'gold'); sound.finish();
+      centerMsg('FINISH!', 'gold'); sound.finish(); celebrate('finish');
       setTimeout(() => { if (!S.finishedShown) showFinal(); }, 1200);
     }
     if (kind === 'count' && status !== 'lobby') {

@@ -173,3 +173,14 @@ kart-math-race/
 ```
 
 > 보안 참고: 학생 로그인이 없는 수업용 구조라 방 번호(6자리)를 아는 사람은 방 데이터를 읽고 쓸 수 있습니다. 성적 등 민감한 정보는 저장하지 않습니다.
+
+## 사용한 오픈소스
+
+| 이름 | 쓰는 곳 | 라이선스 |
+| --- | --- | --- |
+| [canvas-confetti](https://github.com/catdad/canvas-confetti) | 결승·시상식 꽃가루 (`vendor/confetti`) | ISC |
+| [ZzFX](https://github.com/KilledByAPixel/ZzFX) | 효과음 생성 (`vendor/zzfx`) | MIT |
+| [game-icons.net](https://game-icons.net) | 아이템·무적 아이콘 (`js/icons.js`) — 아이콘 제작: Lorc, Delapouite | CC BY 3.0 |
+| [Pretendard](https://github.com/orioncactus/pretendard) | 한글 글꼴 (CDN) | SIL OFL 1.1 |
+| [KaTeX](https://katex.org) | 수식 표시 (`vendor/katex`) | MIT |
+

@@ -2,7 +2,7 @@
 import { getBackend, mockBanner, isMock } from './backend.js';
 import { qrSVG } from './qr.js';
 import { parseQuestionFile } from './question-parser.js';
-import { GAME, THEMES, ITEMS, LANE_COLORS, LANE_LABELS, mathHTML, esc, shuffle, avatarURL, sound, fmtTime, fmtTimeD } from './common.js';
+import { GAME, THEMES, ITEMS, LANE_COLORS, LANE_LABELS, mathHTML, esc, shuffle, avatarURL, sound, fmtTime, fmtTimeD, celebrate } from './common.js';
 import { SHAPE_PATH, mapPoint, lapOf, TRACK_LEN } from './track.js';
 import { teacherUnlock } from './teacher-lock.js';
 
@@ -81,7 +81,7 @@ function route() {
     renderFinal();
     // 시상식 축하 팡파르 (레이스마다 한 번, 방금 끝난 경우만)
     const key = `${meta.raceId}`;
-    if (celebrated !== key && db.now() - (meta.finishedAt || 0) < 15000) { celebrated = key; setTimeout(() => sound.fanfare('win'), 400); }
+    if (celebrated !== key && db.now() - (meta.finishedAt || 0) < 15000) { celebrated = key; setTimeout(() => sound.fanfare('win'), 400); setTimeout(() => celebrate('win'), 1400); }
   }
 }
 

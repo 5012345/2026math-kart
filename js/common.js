@@ -102,6 +102,27 @@ export const fmtTimeD = (ms) => { const t = Math.max(0, Math.round(ms / 100)); c
 export const fmtTime = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
 
 // ── 효과음 (Web Audio로 합성 — 파일 없음) ──
+
+// ZzFX 효과음 (Frank Force, MIT · vendor/zzfx/LICENSE) — 값: 볼륨, 랜덤, 주파수, 어택, 서스테인, 릴리즈, 파형, …
+const ZZ = {
+  count: [.9, 0, 660, , .05, .12, 1],
+  go: [1.1, 0, 990, .01, .22, .35, 1, 1.3, , , , , , , , , , .85],
+  move: [.5, 0, 520, , .02, .04, 1],
+  ding: [1.1, 0, 523, .01, .12, .3, 1, 1.5, , , 262, .07, , , , , , .9],
+  whoosh: [.7, 0, 300, .05, .25, .35, 4, 1, 9],
+  wrong: [1, 0, 220, .01, .12, .28, 2, 2, -.5, , , , , .2],
+  tick: [.4, 0, 1200, , .01, .02, 1],
+  block: [1, 0, 1760, , .02, .45, 0, 1, , , , , , , , , , .6],
+  hit: [.9, 0, 988, , .04, .12, 1, 1.5, , , 330, .06, .09],
+  jump: [.9, 0, 320, .02, .12, .22, 1, 1.6, 8],
+  land: [.8, .1, 90, , .02, .12, 4, 2],
+  pad: [.9, 0, 600, .01, .08, .18, 1, 1.5, 12, , 300, .05],
+  pickup: [, , 1675, , .06, .24, 1, 1.82, , , 837, .06],
+  launch: [1, .05, 180, .02, .3, .3, 2, 1, 6, , , , , .6],
+  beep: [.7, 0, 1000, , .06, .06, 1],
+  note: [1, 0, 523, .01, .1, .28, 1, 1.2],
+};
+
 class Sound {
   constructor() { this.ctx = null; this.muted = localStorage.getItem('kmr-mute') === '1'; this.want = null; this.player = null; this.playing = null; }
   unlock() {
@@ -113,6 +134,11 @@ class Sound {
         this.out = this.ctx.createGain(); this.out.gain.value = 1; this.out.connect(this.master);       // 효과음
         this.bgm = this.ctx.createGain(); this.bgm.gain.value = 0.32; this.bgm.connect(this.master);    // 배경음악
         this.syn = new Synth(this.ctx);
+        // ZzFX는 소리를 만들기만 하고, 재생은 이 게임의 효과음 볼륨·음소거를 그대로 따르도록 같은 오디오로 내보냄
+        import('../vendor/zzfx/ZzFX.js').then(({ ZZFX }) => {
+          try { ZZFX.audioContext?.close?.(); } catch { /* 무시 */ }
+          ZZFX.audioContext = this.ctx; ZZFX.sampleRate = this.ctx.sampleRate; this.Z = ZZFX;
+        }).catch(() => { /* 실패하면 기존 합성음 사용 */ });
       } catch { /* 미지원 */ }
     }
     this.ctx?.resume?.();
@@ -134,6 +160,18 @@ class Sound {
   /** 음량을 k배로 키운 출력 (배경음악 위에서도 잘 들리도록) */
   _g(k) { const g = this.ctx.createGain(); g.gain.value = k; g.connect(this.out); return g; }
   ok() { return !this.muted && this.ctx && this.ctx.state !== 'closed'; }
+  /** ZzFX 효과음 재생 (준비 전이면 false → 기존 합성음으로 대신) */
+  zz(name, { delay = 0, k = 1, freq } = {}) {
+    if (!this.Z || !ZZ[name]) return false;
+    if (!this.ok()) return true;
+    const p = ZZ[name].slice(); if (freq) p[2] = freq;
+    const smp = this.Z.buildSamples(...p);
+    const buf = this.ctx.createBuffer(1, smp.length, this.ctx.sampleRate); buf.getChannelData(0).set(smp);
+    const src = this.ctx.createBufferSource(); src.buffer = buf;
+    const g = this.ctx.createGain(); g.gain.value = 0.32 * k;
+    src.connect(g).connect(this.out); src.start(this.ctx.currentTime + delay);
+    return true;
+  }
   tone(freq, dur, { type = 'sine', vol = 0.18, slide = 0, delay = 0 } = {}) {
     if (!this.ok()) return;
     const t = this.ctx.currentTime + delay;
@@ -144,12 +182,12 @@ class Sound {
     o.connect(g).connect(this.out); o.start(t); o.stop(t + dur + 0.02);
   }
   noise(dur, vol = 0.12) { if (this.ok()) this.syn.noise(this.out, this.t0, dur, vol, { f: 1400 }); }
-  count() { this.tone(660, 0.18, { type: 'square', vol: 0.12 }); }
-  go() { this.tone(990, 0.5, { type: 'square', vol: 0.14 }); }
-  move() { this.tone(520, 0.05, { type: 'triangle', vol: 0.08 }); }
-  boost() { this.noise(0.7, 0.18); this.tone(300, 0.6, { type: 'sawtooth', vol: 0.1, slide: 900 }); this.tone(880, 0.15, { vol: 0.15, delay: 0.05 }); this.tone(1320, 0.25, { vol: 0.15, delay: 0.15 }); }
-  wrong() { this.tone(200, 0.35, { type: 'sawtooth', vol: 0.12, slide: -120 }); }
-  tick() { this.tone(1200, 0.04, { type: 'square', vol: 0.05 }); }
+  count() { if (this.zz('count')) return; this.tone(660, 0.18, { type: 'square', vol: 0.12 }); }
+  go() { if (this.zz('go')) return; this.tone(990, 0.5, { type: 'square', vol: 0.14 }); }
+  move() { if (this.zz('move')) return; this.tone(520, 0.05, { type: 'triangle', vol: 0.08 }); }
+  boost() { if (this.zz('ding', { k: 1.1 })) { this.zz('whoosh', { delay: 0.05, k: 0.8 }); return; } this.noise(0.7, 0.18); this.tone(300, 0.6, { type: 'sawtooth', vol: 0.1, slide: 900 }); this.tone(880, 0.15, { vol: 0.15, delay: 0.05 }); this.tone(1320, 0.25, { vol: 0.15, delay: 0.15 }); }
+  wrong() { if (this.zz('wrong')) return; this.tone(200, 0.35, { type: 'sawtooth', vol: 0.12, slide: -120 }); }
+  tick() { if (this.zz('tick')) return; this.tone(1200, 0.04, { type: 'square', vol: 0.05 }); }
   /** 친구와 쿵! — 둔탁한 충돌음 + 용수철처럼 튕기는 소리 */
   bump() {
     if (!this.ok()) return; const s = this.syn, t = this.t0, o = this._g(2.2);
@@ -183,9 +221,9 @@ class Sound {
   /** 안개를 뒤집어씀 — 쉬이익 */
   fogged() { if (this.ok()) this.syn.noise(this._g(2.5), this.t0, 1.1, 0.16, { type: 'bandpass', f: 300, fTo: 2400, q: 0.6, a: 0.25 }); }
   /** 방패가 막아냄 — 팅! */
-  block() { [1760, 2640, 3520].forEach((f, i) => this.tone(f, 0.4 - i * 0.08, { type: 'sine', vol: 0.22 - i * 0.05 })); this.noise(0.05, 0.3); }
+  block() { if (this.zz('block', { k: 1.2 })) { this.zz('block', { delay: 0.06, freq: 2640, k: 0.6 }); return; } [1760, 2640, 3520].forEach((f, i) => this.tone(f, 0.4 - i * 0.08, { type: 'sine', vol: 0.22 - i * 0.05 })); this.noise(0.05, 0.3); }
   /** 내 아이템이 친구에게 명중 */
-  hitConfirm() { [988, 1319, 1976].forEach((f, i) => this.tone(f, 0.16, { type: 'square', vol: 0.11, delay: i * 0.08 })); }
+  hitConfirm() { if (this.zz('hit', { k: 1.1 })) return; [988, 1319, 1976].forEach((f, i) => this.tone(f, 0.16, { type: 'square', vol: 0.11, delay: i * 0.08 })); }
   /** 눈더미 — 사각사각 파묻히는 소리 */
   snowdrift() {
     if (!this.ok()) return; const s = this.syn, t = this.t0, o = this._g(2.2);
@@ -205,13 +243,13 @@ class Sound {
     s.noise(o, t, 0.5, 0.38, { type: 'lowpass', f: 1100, fTo: 160 });
     for (let i = 0; i < 4; i++) { const g = this.ctx.createGain(); g.connect(o); const tt = t + 0.2 + i * 0.13; const f = 140 + Math.random() * 90; s.osc(g, 'sine', f, tt, s.env(g, tt, 0.16, 0.005, 0.12), { slideTo: f * 2.2 }); }
   }
-  jump() { this.tone(400, 0.35, { type: 'triangle', vol: 0.12, slide: 500 }); }
-  land() { this.noise(0.12, 0.15); }
-  pad() { this.tone(700, 0.12, { type: 'square', vol: 0.08, slide: 600 }); this.tone(1100, 0.15, { vol: 0.1, delay: 0.08 }); }
-  pickup() { [880, 1175, 1568].forEach((f, i) => this.tone(f, 0.08, { type: 'square', vol: 0.07, delay: i * 0.05 })); }
-  launch() { this.noise(0.5, 0.15); this.tone(200, 0.5, { type: 'sawtooth', vol: 0.08, slide: 700 }); }
-  alarm() { [0, 0.25, 0.5].forEach((d) => this.tone(1000, 0.12, { type: 'square', vol: 0.08, delay: d })); }
-  finish() { [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.3, { type: 'triangle', vol: 0.15, delay: i * 0.12 })); }
+  jump() { if (this.zz('jump')) return; this.tone(400, 0.35, { type: 'triangle', vol: 0.12, slide: 500 }); }
+  land() { if (this.zz('land', { k: 1.2 })) return; this.noise(0.12, 0.15); }
+  pad() { if (this.zz('pad')) return; this.tone(700, 0.12, { type: 'square', vol: 0.08, slide: 600 }); this.tone(1100, 0.15, { vol: 0.1, delay: 0.08 }); }
+  pickup() { if (this.zz('pickup')) return; [880, 1175, 1568].forEach((f, i) => this.tone(f, 0.08, { type: 'square', vol: 0.07, delay: i * 0.05 })); }
+  launch() { if (this.zz('launch')) return; this.noise(0.5, 0.15); this.tone(200, 0.5, { type: 'sawtooth', vol: 0.08, slide: 700 }); }
+  alarm() { if (this.zz('beep')) { this.zz('beep', { delay: 0.25 }); this.zz('beep', { delay: 0.5 }); return; } [0, 0.25, 0.5].forEach((d) => this.tone(1000, 0.12, { type: 'square', vol: 0.08, delay: d })); }
+  finish() { if (this.zz('note')) { [659, 784, 1047].forEach((f, i) => this.zz('note', { delay: (i + 1) * 0.12, freq: f })); return; } [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.3, { type: 'triangle', vol: 0.15, delay: i * 0.12 })); }
   /** 축하 팡파르: level 'win'(우승·시상식) | 'podium'(2~3위) | 'good'(완주) */
   fanfare(level = 'win') {
     if (!this.ok()) return; const s = this.syn, o = this._g(level === 'win' ? 0.8 : 1); let t = this.t0;
@@ -310,4 +348,27 @@ export function avatarURL(av, size = 96) {
   const url = c.toDataURL();
   avatarCache.set(key, url);
   return url;
+}
+
+/** 꽃가루 축하 (canvas-confetti, ISC · vendor/confetti) — level: 'win' | 'podium' | 'good' | 'finish' */
+export function celebrate(level = 'win') {
+  const c = window.confetti; if (!c) return;
+  const colors = ['#ffd60a', '#ff4d6d', '#3a86ff', '#2bb673', '#9b5de5', '#ffffff'];
+  const base = { colors, disableForReducedMotion: true, zIndex: 300 };
+  if (level === 'win') {
+    c({ ...base, particleCount: 140, spread: 100, startVelocity: 45, origin: { y: 0.6 } });
+    const end = performance.now() + 2600;
+    (function frame() {
+      c({ ...base, particleCount: 4, angle: 60, spread: 60, origin: { x: 0, y: 0.7 } });
+      c({ ...base, particleCount: 4, angle: 120, spread: 60, origin: { x: 1, y: 0.7 } });
+      if (performance.now() < end) requestAnimationFrame(frame);
+    })();
+  } else if (level === 'podium') {
+    c({ ...base, particleCount: 90, spread: 80, origin: { x: 0.3, y: 0.65 } });
+    setTimeout(() => c({ ...base, particleCount: 90, spread: 80, origin: { x: 0.7, y: 0.65 } }), 250);
+  } else if (level === 'finish') {
+    c({ ...base, particleCount: 50, spread: 70, startVelocity: 35, origin: { y: 0.45 }, scalar: 0.9 });
+  } else {
+    c({ ...base, particleCount: 60, spread: 70, origin: { y: 0.65 } });
+  }
 }
