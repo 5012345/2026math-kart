@@ -375,7 +375,7 @@ const stunned = () => S.stun && nowL() < S.stun.end;
 const invincible = () => S.dist < (S.invEnd ?? -1e9);
 function takeHit(type, secs, msg) {
   if (invincible()) { toast('⭐ 무적! 아무 영향도 받지 않아요'); sound.block(); return false; }
-  if (S.shield > 0) { S.shield = 0; toast('🛡️ 방패가 막아냈어요!'); sound.block(); scene.burst(scene.meScreen.x / scene.cssScale, scene.meScreen.y / scene.cssScale - 60, 16, '#7cffc4'); publish(true); return false; }
+  if (S.shield > 0) { S.shield = 0; toast('🛡️ 방패가 막아냈어요!'); sound.block(); scene.burst(scene.meScreen.x / scene.cssScale, scene.meScreen.y / scene.cssScale - 60, 16, '#7cffc4'); scene.ring(scene.meScreen.x / scene.cssScale, scene.meScreen.y / scene.cssScale - 60, 60, '#7cffc4'); publish(true); return false; }
   stun(type, secs);
   if (msg) toast(msg);
   return true;
@@ -486,7 +486,7 @@ function courseEvents(t) {
   const n = S.nLanes;
   const w = splitWidthAt(S.dist);
   for (const js of JUMPS) if (crossed(js) != null && !S.air) { S.air = { start: t, dur: 1.2 }; sound.jump(); }
-  if (S.air && t > S.air.start + S.air.dur) { S.air = null; sound.land(); scene.burst(scene.meScreen.x / scene.cssScale, scene.meScreen.y / scene.cssScale, 10, '#ffffff', 300); }
+  if (S.air && t > S.air.start + S.air.dur) { S.air = null; sound.land(); scene.puff(scene.meScreen.x / scene.cssScale, scene.meScreen.y / scene.cssScale, 8, { speed: 240 }); }
   for (const pad of PADS) {
     const pos = crossed(pad.s); if (pos == null) continue;
     if (padLanes(pad, n, Math.floor(pos / TRACK_LEN)).some((pl) => Math.abs(S.x - laneXAt(pl, n, w)) < R_LANE(n))) { S.pad = GAME.PAD_TIME; scene.addEffect('padflash'); sound.pad(); }
@@ -669,12 +669,12 @@ function frame(tms) {
       const rel = hz ? S.dist - lapI * TRACK_LEN - hz.s : -1;
       const on = !!hz && !S.air && !invincible() && rel >= 0 && rel < hz.len && hz.lanes.includes(laneOfX(S.x));
       const inSnow = on && hz.kind === 'snowdrift';
-      if (inSnow && !S.inSnow) { sound.snowdrift(); toast('❄️ 눈더미에 빠졌어요! 지나는 동안 느려져요'); }
+      if (inSnow && !S.inSnow) { sound.snowdrift(); scene.puff(scene.meScreen.x / scene.cssScale, scene.meScreen.y / scene.cssScale, 10, { color: '#ffffff', speed: 260, up: 120 }); toast('❄️ 눈더미에 빠졌어요! 지나는 동안 느려져요'); }
       S.inSnow = inSnow;
       if (on && hz.kind !== 'snowdrift' && S.hzHit !== lapI) {
         S.hzHit = lapI; S.hzSlow = GAME.HAZARD_TIME;
-        if (hz.kind === 'rock') { S.wobUntil = t + GAME.HAZARD_TIME; sound.rock(); S.shake = 0.25; toast('🪨 돌부리에 걸렸어요! 3초 동안 휘청휘청'); }
-        else { sound.mud(); toast('🟤 흙탕물 웅덩이! 3초 동안 느려져요'); }
+        if (hz.kind === 'rock') { S.wobUntil = t + GAME.HAZARD_TIME; sound.rock(); scene.puff(scene.meScreen.x / scene.cssScale, scene.meScreen.y / scene.cssScale, 6, { color: '#9aa5b1', speed: 200 }); scene.burst(scene.meScreen.x / scene.cssScale, scene.meScreen.y / scene.cssScale - 40, 8, '#ffffff', 400); S.shake = 0.25; toast('🪨 돌부리에 걸렸어요! 3초 동안 휘청휘청'); }
+        else { sound.mud(); scene.puff(scene.meScreen.x / scene.cssScale, scene.meScreen.y / scene.cssScale, 12, { color: '#6b4a2b', speed: 280, up: 150, alpha: 0.85 }); toast('🟤 흙탕물 웅덩이! 3초 동안 느려져요'); }
       }
       if (S.inSnow || S.hzSlow > 0) m *= GAME.HAZARD_MULT;
     }

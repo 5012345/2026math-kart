@@ -9,6 +9,24 @@ const SEG = 4;         // 줄무늬 간격
 const VIS_CURVE = 0.55; // 화면상 커브 강도
 const ZN = 130;
 
+// 파티클 그림: Kenney (CC0) — vendor/kenney/LICENSE.txt
+const SPRITES = {};
+['smoke', 'sparkle', 'ring'].forEach((n) => { const im = new Image(); im.src = new URL(`../vendor/kenney/${n}.png`, import.meta.url).href; SPRITES[n] = im; });
+const tintCache = new Map();
+/** 흰색 그림을 원하는 색으로 칠한 복사본 (한 번 만들어 재사용) */
+function sprite(name, color) {
+  const im = SPRITES[name]; if (!im || !im.complete || !im.naturalWidth) return null;
+  if (!color) return im;
+  const key = name + color; let c = tintCache.get(key);
+  if (!c) {
+    c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+    const g = c.getContext('2d'); g.drawImage(im, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, c.width, c.height);
+    tintCache.set(key, c);
+  }
+  return c;
+}
+const DUST = { snow: '#ffffff', falls: '#dff6ff', road: '#d9c7a7' };
+
 const PALETTE = {
   snow: {
     sky: ['#7cc4ff', '#cfeeff', '#f2fbff'], fog: '#eaf6ff',
@@ -701,10 +719,13 @@ export class RaceScene {
       const a = Math.random() * Math.PI * 2;
       this.particles.push({ x: W / 2 + Math.cos(a) * W * 0.12, y: this.h0 + 40 + Math.sin(a) * H * 0.1, vx: Math.cos(a) * 1400, vy: Math.sin(a) * 900, life: 0.5, kind: 'line' });
     }
+    if (this.particles.length > 260) this.particles.splice(0, this.particles.length - 260);
     this.particles = this.particles.filter((p) => {
       p.x += p.vx * dt; p.y += p.vy * dt;
       if (p.kind === 'flake') { p.x -= (st.lean || 0) * 120 * dt; return p.y < H + 10; }
-      if (p.kind === 'smoke') { p.r += dt * 30 * this.dpr; }
+      if (p.kind === 'smoke' || p.kind === 'puff') { p.r += dt * (p.grow ?? 30) * this.dpr; p.vx *= 1 - Math.min(1, dt * 3); p.vy *= 1 - Math.min(1, dt * 3); }
+      if (p.kind === 'ring') p.r += dt * p.grow;
+      if (p.rot != null) p.rot += dt * (p.spin || 0);
       p.life -= dt; return p.life > 0;
     });
   }
@@ -712,18 +733,44 @@ export class RaceScene {
   drawParticles() {
     const { ctx } = this;
     this.particles.forEach((p) => {
-      if (p.kind === 'flake') { ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); }
-      else if (p.kind === 'smoke') { ctx.fillStyle = `rgba(230,230,230,${Math.min(0.7, p.life)})`; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); }
-      else if (p.kind === 'spark') { ctx.fillStyle = p.color || '#ffd60a'; ctx.globalAlpha = Math.min(1, p.life * 2); ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
-      else { ctx.strokeStyle = `rgba(200,250,255,${p.life * 1.6})`; ctx.lineWidth = 3 * this.dpr; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 0.05, p.y - p.vy * 0.05); ctx.stroke(); }
+      if (p.kind === 'flake') { ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); return; }
+      if (p.kind === 'smoke' || p.kind === 'puff') {
+        const a = Math.min(p.alpha ?? 0.7, p.life / (p.fade || 0.6) * (p.alpha ?? 0.7));
+        const im = sprite('smoke', p.color || '#eeeeee');
+        if (im) { ctx.globalAlpha = a; ctx.drawImage(im, p.x - p.r, p.y - p.r, p.r * 2, p.r * 2); ctx.globalAlpha = 1; }
+        else { ctx.fillStyle = `rgba(230,230,230,${a})`; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); }
+        return;
+      }
+      if (p.kind === 'spark') {
+        const im = sprite('sparkle', p.color || '#ffd60a');
+        ctx.globalAlpha = Math.min(1, p.life * 2);
+        if (im) { const r = p.r * 2.4; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot || 0); ctx.drawImage(im, -r, -r, r * 2, r * 2); ctx.restore(); }
+        else { ctx.fillStyle = p.color || '#ffd60a'; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); }
+        ctx.globalAlpha = 1; return;
+      }
+      if (p.kind === 'ring') {
+        const im = sprite('ring', p.color); if (!im) return;
+        ctx.globalAlpha = Math.max(0, Math.min(1, p.life / 0.35)); ctx.drawImage(im, p.x - p.r, p.y - p.r, p.r * 2, p.r * 2); ctx.globalAlpha = 1; return;
+      }
+      ctx.strokeStyle = `rgba(200,250,255,${p.life * 1.6})`; ctx.lineWidth = 3 * this.dpr; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 0.05, p.y - p.vy * 0.05); ctx.stroke();
     });
   }
   burst(x, y, n, color, speed = 500) {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, v = speed * (0.4 + Math.random() * 0.6) * this.dpr;
-      this.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 200, r: (3 + Math.random() * 5) * this.dpr, life: 0.5 + Math.random() * 0.4, kind: 'spark', color });
+      this.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 200, r: (3 + Math.random() * 5) * this.dpr, life: 0.5 + Math.random() * 0.4, kind: 'spark', color, rot: Math.random() * 3, spin: (Math.random() - 0.5) * 8 });
     }
   }
+  /** 연기·먼지·물보라 뭉게구름 (Kenney 연기 그림). color 생략 시 맵에 맞는 먼지색 */
+  puff(x, y, n, { color, size = 26, speed = 160, up = 60, life = 0.7, alpha = 0.75, grow = 60 } = {}) {
+    color = color || DUST[this.theme] || '#ffffff';
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, v = speed * (0.3 + Math.random() * 0.7) * this.dpr;
+      this.particles.push({ x: x + Math.cos(a) * size * 0.3 * this.dpr, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.35 - up * this.dpr, r: size * (0.6 + Math.random() * 0.5) * this.dpr, life: life * (0.7 + Math.random() * 0.5), fade: life * 0.7, alpha, grow, kind: 'puff', color });
+    }
+  }
+  /** 퍼져 나가는 고리 (방패·아이템 획득) */
+  ring(x, y, size = 40, color) { this.particles.push({ x, y, vx: 0, vy: 0, r: size * 0.3 * this.dpr, grow: size * 3 * this.dpr, life: 0.45, kind: 'ring', color }); }
 
   // ── 이펙트(충돌 별, 폭발, 로켓, 경보 등) ──
   drawEffects(me) {
@@ -733,6 +780,7 @@ export class RaceScene {
       const age = t - e.t0;
       if (e.type === 'stars') {
         if (age > 0.8) return false;
+        if (!e.done) { e.done = true; this.puff(me.x, me.y - me.k * 0.1, 6, { size: me.k * 0.22 / this.dpr, speed: 220 }); this.burst(me.x, headY, 8, '#ffd60a', 380); }
         for (let i = 0; i < 5; i++) {
           const a = age * 9 + (i * Math.PI * 2) / 5;
           const x = me.x + Math.cos(a) * me.k * 0.45, y = headY - me.k * 0.25 + Math.sin(a) * me.k * 0.12;
@@ -745,6 +793,7 @@ export class RaceScene {
       }
       if (e.type === 'boom') {
         if (age > 0.7) return false;
+        if (!e.done) { e.done = true; this.puff(me.x, headY, 10, { color: '#5c5f66', size: me.k * 0.3 / this.dpr, speed: 260, up: 120, life: 1.1, alpha: 0.8 }); this.burst(me.x, headY, 14, '#ff9f1c', 600); this.ring(me.x, headY, me.k * 0.5 / this.dpr); }
         const r = me.k * (0.4 + age * 2.2);
         ctx.save(); ctx.globalAlpha = 1 - age / 0.7;
         const g = ctx.createRadialGradient(me.x, headY, 0, me.x, headY, r);
@@ -927,6 +976,14 @@ export class RaceScene {
     });
     const me = this.project(st.playerX, st.camElev || 0, KART_Z);
     drawRider(ctx, me.x, me.y, me.k, { ...st.me, av: st.me.avatar, t: this.time, lean: st.lean, boost: st.boost, moving: st.speed > 1, speedRatio: st.speed / 25 });
+    // 부스트 배기 연기 / 달릴 때 뒤로 날리는 먼지·물보라
+    this.trailT = (this.trailT || 0) + dt;
+    const every = st.boost ? 0.035 : st.speed > 18 ? 0.12 : Infinity;
+    if (this.trailT > every) {
+      this.trailT = 0;
+      const side = Math.random() < 0.5 ? -1 : 1;
+      this.particles.push({ x: me.x + side * me.k * (0.25 + Math.random() * 0.15), y: me.y - me.k * 0.05, vx: side * 60 * this.dpr, vy: 260 * this.dpr, r: me.k * (st.boost ? 0.14 : 0.07), grow: st.boost ? 90 : 50, life: st.boost ? 0.45 : 0.35, fade: 0.3, alpha: st.boost ? 0.7 : 0.45, kind: 'puff', color: st.boost ? '#bff4ff' : (DUST[this.theme] || '#fff') });
+    }
     this.updateParticles(st, dt);
     this.drawParticles();
     this.drawEffects(me);

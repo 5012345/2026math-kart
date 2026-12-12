@@ -181,6 +181,7 @@ kart-math-race/
 | [canvas-confetti](https://github.com/catdad/canvas-confetti) | 결승·시상식 꽃가루 (`vendor/confetti`) | ISC |
 | [ZzFX](https://github.com/KilledByAPixel/ZzFX) | 효과음 생성 (`vendor/zzfx`) | MIT |
 | [game-icons.net](https://game-icons.net) | 아이템·무적 아이콘 (`js/icons.js`) — 아이콘 제작: Lorc, Delapouite | CC BY 3.0 |
+| [Kenney](https://kenney.nl) 파티클 그림 | 부스트 연기·충돌·물보라·고리 효과 (`vendor/kenney`) | CC0 |
 | [Pretendard](https://github.com/orioncactus/pretendard) | 한글 글꼴 (CDN) | SIL OFL 1.1 |
 | [KaTeX](https://katex.org) | 수식 표시 (`vendor/katex`) | MIT |
 

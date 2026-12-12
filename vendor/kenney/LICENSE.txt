@@ -1,0 +1,4 @@
+smoke.png, sparkle.png, ring.png
+Made by Kenney (www.kenney.nl) — from Starter Kit Racing / Starter Kit 3D Platformer / Starter Kit FPS
+(https://github.com/KenneyNL). Resized/cropped for this game.
+License: Creative Commons Zero (CC0) — https://creativecommons.org/publicdomain/zero/1.0/
