@@ -12,6 +12,23 @@ let room = (params.get('room') || '').replace(/\D/g, '');
 // 로컬 테스트 모드에서는 탭마다 다른 학생이 되도록 sessionStorage 사용
 const idStore = isMock ? sessionStorage : localStorage;
 const scene = new RaceScene($('race'), $('signs'));
+// ───────── 저사양 모드 ─────────
+// 선생님이 켜거나(meta.lite), 이 기기에서 화면이 계속 끊기면 자동으로 켜짐 (기기에 기억)
+let autoLite = localStorage.getItem('kmr-lite') === '1';
+const lagMon = { acc: 0, n: 0, bad: 0 };
+function applyLite() { scene.setLite(!!meta?.lite || autoLite); }
+scene.setLite(autoLite);
+function watchLag(rawDt, racing) {
+  if (autoLite || !racing || document.hidden || rawDt > 0.5) return; // 탭 전환 등 큰 멈춤은 제외
+  lagMon.acc += rawDt; lagMon.n++;
+  if (lagMon.acc < 1) return;
+  const fps = lagMon.n / lagMon.acc; lagMon.acc = 0; lagMon.n = 0;
+  lagMon.bad = fps < 35 ? lagMon.bad + 1 : 0;
+  if (lagMon.bad >= 3) { // 3초 연속 초당 35장 미만
+    autoLite = true; localStorage.setItem('kmr-lite', '1'); applyLite();
+    toast('🐢 화면이 끊겨서 가벼운 화면으로 바꿨어요');
+  }
+}
 let db;
 let meta = null, phase = null, quiz = null, players = {}, progress = {}, hazards = {}, boxes = {};
 const localBoxes = {};
@@ -99,7 +116,7 @@ $('in-room').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btn-
 function subscribe() {
   const base = `rooms/${room}`;
   S.lane = hashStr(pid) % 6; // 대열 배정 전 임시 코스
-  unsub.push(db.on(`${base}/meta`, (v) => { meta = v; if (!v) return showMsg('방이 종료되었어요', '선생님의 새 QR 코드로 다시 입장하세요.'); updateScreens(); }));
+  unsub.push(db.on(`${base}/meta`, (v) => { meta = v; applyLite(); if (!v) return showMsg('방이 종료되었어요', '선생님의 새 QR 코드로 다시 입장하세요.'); updateScreens(); }));
   unsub.push(db.on(`${base}/phase`, (v) => { phase = v; }));
   unsub.push(db.on(`${base}/quiz`, (v) => { quiz = v ? Object.values(v) : null; }));
   unsub.push(db.on(`${base}/hazards`, (v) => { hazards = v || {}; }));
@@ -623,7 +640,7 @@ function showFinal() {
     $('scr-final').classList.remove('hidden');
     sound.music(null);
     sound.fanfare(rank === 1 ? 'win' : rank <= 3 ? 'podium' : 'good');
-    setTimeout(() => celebrate(rank === 1 ? 'win' : rank <= 3 ? 'podium' : 'good'), rank === 1 ? 1000 : 300);
+    setTimeout(() => celebrate(scene.lite ? 'good' : rank === 1 ? 'win' : rank <= 3 ? 'podium' : 'good'), rank === 1 ? 1000 : 300);
   }, 1600);
 }
 
@@ -632,7 +649,8 @@ function effNow() { return meta?.status === 'paused' && phase?.pausedAt ? phase.
 
 let last = performance.now();
 function frame(tms) {
-  const dt = Math.min(0.05, (tms - last) / 1000); last = tms;
+  const rawDt = (tms - last) / 1000;
+  const dt = Math.min(0.05, rawDt); last = tms;
   const t = nowL();
   const st = { dist: S.dist, speed: S.speed, playerX: S.x, lean: S.lean, boost: false, slow: S.slow, me: { avatar: me || draft, name: me?.name || nick, theme: themeOf(me) }, others: [], hazards: [], items: false };
   let tx = S.x;
@@ -654,6 +672,7 @@ function frame(tms) {
     const finished = status === 'finished' || !!S.finAt;
     const moving = status === 'racing' && kind === 'race' && !S.finAt;
     if (moving && S.goT == null) S.goT = t;
+    watchLag(rawDt, moving);
     // 속도
     let m = 1;
     if (S.boost > 0) m = Math.max(m, GAME.BOOST_MULT);
@@ -713,7 +732,7 @@ function frame(tms) {
     // 결승선
     if (moving && quiz && S.qi >= N && N > 0 && S.dist >= N * TRACK_LEN) {
       S.finAt = db.now() - (S.creditMs || 0); publish(true); // 기록 = 실제 시간 − 뒷줄 보정
-      centerMsg('FINISH!', 'gold'); sound.finish(); celebrate('finish');
+      centerMsg('FINISH!', 'gold'); sound.finish(); if (!scene.lite) celebrate('finish');
       setTimeout(() => { if (!S.finishedShown) showFinal(); }, 1200);
     }
     if (kind === 'count' && status !== 'lobby') {

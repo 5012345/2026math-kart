@@ -15,7 +15,7 @@ let celebrated = null; // 축하 팡파르를 울린 레이스
 let meta = null, phase = null, quiz = null, players = {}, progress = {}, answers = {}, events = {};
 let sets = [];          // 문제 폴더 세트
 const localSets = [];   // 직접 불러온 세트
-const cfg = Object.assign({ theme: 'snow', setId: null, count: 10, time: GAME.DEFAULT_Q_TIME, shuffle: false, items: true, maxChoices: 6 }, JSON.parse(localStorage.getItem('kmr-teacher-cfg') || '{}'));
+const cfg = Object.assign({ theme: 'snow', setId: null, count: 10, time: GAME.DEFAULT_Q_TIME, shuffle: false, items: true, lite: false, maxChoices: 6 }, JSON.parse(localStorage.getItem('kmr-teacher-cfg') || '{}'));
 const saveCfg = () => localStorage.setItem('kmr-teacher-cfg', JSON.stringify(cfg));
 const base = () => `rooms/${room}`;
 const unsubs = [];
@@ -159,6 +159,7 @@ $('in-count').onchange = (e) => { cfg.count = Number(e.target.value); saveCfg();
 $('in-count').oninput = updateSetNote;
 $('in-choices').onchange = (e) => { cfg.maxChoices = Number(e.target.value) || 6; saveCfg(); };
 $('in-shuffle').onchange = (e) => { cfg.shuffle = e.target.checked; saveCfg(); };
+$('in-lite').onchange = async (e) => { cfg.lite = e.target.checked; saveCfg(); await db.update(`${base()}/meta`, { lite: cfg.lite }); };
 $('in-items').onchange = async (e) => { cfg.items = e.target.checked; saveCfg(); await db.update(`${base()}/meta`, { items: cfg.items }); };
 $('file-in').onchange = async (e) => {
   const notes = [];
@@ -193,7 +194,7 @@ async function startRace() {
   shuffle(Object.entries(players).filter(([, p]) => p.online !== false).map(([id]) => id)).forEach((id, i) => { grid[id] = i; });
   revealed.clear(); selQ = null;
   await db.update(base(), {
-    quiz: qz, progress: null, answers: null, hazards: null, events: null, boxes: null, 'meta/items': cfg.items !== false,
+    quiz: qz, progress: null, answers: null, hazards: null, events: null, boxes: null, 'meta/items': cfg.items !== false, 'meta/lite': !!cfg.lite,
     phase: { kind: 'count', start: now, end: now + GAME.COUNTDOWN },
     'meta/status': 'racing', 'meta/raceId': raceId, 'meta/raceStart': now + GAME.COUNTDOWN,
     'meta/grid': grid, 'meta/gridCols': qz[0]?.choices.length || maxC, 'meta/total': qz.length, 'meta/trackLen': qz.length * TRACK_LEN, 'meta/setTitle': s.title, 'meta/theme': cfg.theme,
@@ -376,7 +377,7 @@ function renderFinal() {
   mockBanner();
   db = await getBackend();
   renderThemes();
-  $('in-choices').value = String(cfg.maxChoices || 6); $('in-shuffle').checked = !!cfg.shuffle; $('in-items').checked = cfg.items !== false;
+  $('in-choices').value = String(cfg.maxChoices || 6); $('in-shuffle').checked = !!cfg.shuffle; $('in-items').checked = cfg.items !== false; $('in-lite').checked = !!cfg.lite;
   $('t-loop-path').setAttribute('d', SHAPE_PATH); $('t-loop-path2').setAttribute('d', SHAPE_PATH);
   // 지난 방은 12시간이 지나면 기록째 지우고 새 방을 만듦 (수업 기록을 오래 남기지 않도록)
   const saved = localStorage.getItem('kmr-teacher-room');

@@ -58,10 +58,12 @@ export class RaceScene {
     window.addEventListener('resize', () => this.resize());
   }
 
+  /** 저사양 모드: 해상도·소품·파티클을 줄여 오래된 기기에서도 부드럽게 */
+  setLite(on) { on = !!on; if (this.lite === on) return; this.lite = on; this.bg = null; this.resize(); if (on) this.particles = this.particles.slice(-40); }
   setTheme(t) { if (PALETTE[t] && t !== this.theme) { this.theme = t; this.bg = null; } }
 
   resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const dpr = this.lite ? Math.min(window.devicePixelRatio || 1, 1) : Math.min(window.devicePixelRatio || 1, 1.5);
     this.dpr = dpr;
     const w = this.c.clientWidth, h = this.c.clientHeight;
     this.c.width = Math.max(1, Math.round(w * dpr)); this.c.height = Math.max(1, Math.round(h * dpr));
@@ -311,7 +313,7 @@ export class RaceScene {
   // ── 노면 ──
   drawGround(st) {
     const { ctx, W, H, h0 } = this; const P = PALETTE[this.theme];
-    const step = Math.max(2, Math.round(2 * this.dpr));
+    const step = this.lite ? 3 : Math.max(2, Math.round(2 * this.dpr));
     const gate = st.gate;
     const n = this.lanes;
     const b = splitBoundary(n);
@@ -564,7 +566,7 @@ export class RaceScene {
 
   // ── 길가 오브젝트 ──
   roadsideObjects(st, list) {
-    const sp = 7;
+    const sp = this.lite ? 13 : 7;
     const base = Math.floor(st.dist / sp);
     const b = splitBoundary(this.lanes);
     for (let i = 1; i < Z_MAX / sp; i++) {
@@ -577,7 +579,7 @@ export class RaceScene {
       const x = side * (R + w / 2 + 1.2 + (h % 100) / 40);
       list.push({ z, draw: () => this.drawProp(x, z, h, side) });
       if (h % 5 === 0) list.push({ z: z + 0.5, draw: () => this.drawProp(-x - side * 0.8, z + 0.5, h >>> 3, -side) });
-      if (w > 1.7 && idx % 2 === 0) list.push({ z: z + 0.2, draw: () => this.drawProp(b, z + 0.2, (h >>> 5) | 1, side, 0.55) });
+      if (!this.lite && w > 1.7 && idx % 2 === 0) list.push({ z: z + 0.2, draw: () => this.drawProp(b, z + 0.2, (h >>> 5) | 1, side, 0.55) });
     }
   }
 
@@ -714,12 +716,13 @@ export class RaceScene {
   updateParticles(st, dt) {
     const { W, H } = this;
     if (st.inTunnel) this.particles = this.particles.filter((p) => p.kind !== 'flake');
-    if (this.theme === 'snow' && !st.inTunnel && this.particles.length < 70) this.particles.push({ x: Math.random() * W, y: -10, vx: (Math.random() - 0.5) * 30, vy: 60 + Math.random() * 90, r: 1.5 + Math.random() * 3 * this.dpr, kind: 'flake' });
-    if (st.boost && Math.random() < 0.9) for (let i = 0; i < 2; i++) {
+    if (this.theme === 'snow' && !st.inTunnel && this.particles.length < (this.lite ? 22 : 70)) this.particles.push({ x: Math.random() * W, y: -10, vx: (Math.random() - 0.5) * 30, vy: 60 + Math.random() * 90, r: 1.5 + Math.random() * 3 * this.dpr, kind: 'flake' });
+    if (st.boost && Math.random() < (this.lite ? 0.4 : 0.9)) for (let i = 0; i < (this.lite ? 1 : 2); i++) {
       const a = Math.random() * Math.PI * 2;
       this.particles.push({ x: W / 2 + Math.cos(a) * W * 0.12, y: this.h0 + 40 + Math.sin(a) * H * 0.1, vx: Math.cos(a) * 1400, vy: Math.sin(a) * 900, life: 0.5, kind: 'line' });
     }
-    if (this.particles.length > 260) this.particles.splice(0, this.particles.length - 260);
+    const cap = this.lite ? 70 : 260;
+    if (this.particles.length > cap) this.particles.splice(0, this.particles.length - cap);
     this.particles = this.particles.filter((p) => {
       p.x += p.vx * dt; p.y += p.vy * dt;
       if (p.kind === 'flake') { p.x -= (st.lean || 0) * 120 * dt; return p.y < H + 10; }
@@ -756,6 +759,7 @@ export class RaceScene {
     });
   }
   burst(x, y, n, color, speed = 500) {
+    if (this.lite) n = Math.ceil(n / 2);
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, v = speed * (0.4 + Math.random() * 0.6) * this.dpr;
       this.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 200, r: (3 + Math.random() * 5) * this.dpr, life: 0.5 + Math.random() * 0.4, kind: 'spark', color, rot: Math.random() * 3, spin: (Math.random() - 0.5) * 8 });
@@ -764,6 +768,7 @@ export class RaceScene {
   /** 연기·먼지·물보라 뭉게구름 (Kenney 연기 그림). color 생략 시 맵에 맞는 먼지색 */
   puff(x, y, n, { color, size = 26, speed = 160, up = 60, life = 0.7, alpha = 0.75, grow = 60 } = {}) {
     color = color || DUST[this.theme] || '#ffffff';
+    if (this.lite) n = Math.ceil(n / 2);
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, v = speed * (0.3 + Math.random() * 0.7) * this.dpr;
       this.particles.push({ x: x + Math.cos(a) * size * 0.3 * this.dpr, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.35 - up * this.dpr, r: size * (0.6 + Math.random() * 0.5) * this.dpr, life: life * (0.7 + Math.random() * 0.5), fade: life * 0.7, alpha, grow, kind: 'puff', color });
@@ -978,7 +983,7 @@ export class RaceScene {
     drawRider(ctx, me.x, me.y, me.k, { ...st.me, av: st.me.avatar, t: this.time, lean: st.lean, boost: st.boost, moving: st.speed > 1, speedRatio: st.speed / 25 });
     // 부스트 배기 연기 / 달릴 때 뒤로 날리는 먼지·물보라
     this.trailT = (this.trailT || 0) + dt;
-    const every = st.boost ? 0.035 : st.speed > 18 ? 0.12 : Infinity;
+    const every = this.lite ? (st.boost ? 0.09 : Infinity) : st.boost ? 0.035 : st.speed > 18 ? 0.12 : Infinity;
     if (this.trailT > every) {
       this.trailT = 0;
       const side = Math.random() < 0.5 ? -1 : 1;
