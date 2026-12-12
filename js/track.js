@@ -47,6 +47,23 @@ export const TUNNEL_H = 2.7;     // 터널 천장 높이
 const ELEV_RAMP = 55;            // 고가도로 오르막·내리막 길이
 export const TUNNEL_IN = 50;     // 갈래 시작 후 터널 입구까지
 
+// ── 언덕 (고저차): 출발선·아이템 상자·갈래길·가속발판·점프대·장애물·문제 구간은 평지로 둠 ──
+//  [시작, 끝, 높이(+ 언덕 / - 골짜기), 봉우리 수]
+export const HILLS = [
+  [178, 326, 8, 1],   // 첫 커브를 넘는 언덕
+  [548, 694, -6, 1],  // 고가도로 뒤 골짜기
+  [722, 862, 2.6, 2],   // 가속발판 뒤 출렁이는 둔덕 두 개
+  [1002, 1056, 1.6, 1], // 장애물 뒤 작은 둔덕
+];
+/** 위치 s의 노면 높이 (언덕) — 양 끝에서 기울기 0으로 부드럽게 이어짐 */
+export function hillAt(s) {
+  s = mod(s);
+  for (const [a, b, h, n] of HILLS) {
+    if (s > a && s < b) return h * (1 - Math.cos((2 * Math.PI * n * (s - a)) / (b - a))) / 2;
+  }
+  return 0;
+}
+
 /** 문제 qi(0부터)를 판정하는 누적 위치 */
 export const checkpointAbs = (qi) => qi * TRACK_LEN + CHECKPOINT;
 

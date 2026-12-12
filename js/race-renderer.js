@@ -1,7 +1,7 @@
 // 유사 3D 레이스 화면 렌더러 — 순환 코스(커브·갈래길·점프대·가속발판·아이템 상자), 표지판은 HTML 오버레이
 import { LANE_COLORS, LANE_LABELS, hashStr, mathHTML } from './common.js';
 import { drawRider } from './rider.js';
-import { TRACK_LEN, R, JUMPS, PADS, ITEM_ROWS, SPLITS, TUNNEL_H, TUNNEL_IN, curvatureAt, splitWidthAt, splitBoundary, spreadX, laneXAt, padLanes, rowLanes, zoneAt, overpassElev, tunnelCovered, surfaceH, hazardAt, HAZARD_S } from './track.js';
+import { TRACK_LEN, R, JUMPS, PADS, ITEM_ROWS, SPLITS, TUNNEL_H, TUNNEL_IN, curvatureAt, splitWidthAt, splitBoundary, spreadX, laneXAt, padLanes, rowLanes, zoneAt, overpassElev, tunnelCovered, surfaceH, hazardAt, HAZARD_S, hillAt } from './track.js';
 
 const KART_Z = 3;      // 내 캐릭터 깊이
 const Z_MAX = 110;
@@ -88,9 +88,18 @@ export class RaceScene {
     if (i >= ZN) return this.off[ZN] + (z - ZN) * (this.off[ZN] - this.off[ZN - 1]);
     return this.off[i] + (this.off[i + 1] - this.off[i]) * (z - i);
   }
+  /** 내 위치를 0으로 한 깊이 z 지점의 언덕 높이 */
+  elevAt(z) { return hillAt(this.sAt(z)) - (this.hill0 || 0); }
   project(xw, hgt, z) {
     const k = this.s / z;
-    return { x: this.W / 2 + (xw + this.curveAt(z) - this.curveAt(KART_Z) - this.camX) * k, y: this.h0 + ((this.camY ?? this.camH) - hgt) * k, k };
+    return { x: this.W / 2 + (xw + this.curveAt(z) - this.curveAt(KART_Z) - this.camX) * k, y: this.h0 + ((this.camY ?? this.camH) - hgt - this.elevAt(z)) * k, k };
+  }
+  /** 깊이 z 물체를 가리는 앞쪽 언덕선(화면 y). 이보다 아래는 언덕에 가려짐 */
+  clipAt(z) {
+    const zs = this.clipZ, ys = this.clipY; if (!zs || !zs.length || z <= zs[0]) return Infinity;
+    let lo = 0, hi = zs.length - 1;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (zs[m] < z - 0.05) lo = m; else hi = m - 1; }
+    return ys[lo];
   }
 
   /** 이펙트 추가: { type, x?, z?, t0 } */
@@ -169,32 +178,79 @@ export class RaceScene {
   // ── 노면 ──
   drawProp(xw, z, h, side, scale = 1) {
     const { ctx } = this; const p = this.project(xw, 0, z); const k = p.k * scale;
-    if (p.y < this.h0) return;
-    const variant = h % 7;
+    if (p.y < -50 || k < 0.4) return;
+    const v = h % 10;
     ctx.save(); ctx.translate(p.x, p.y);
     ctx.lineWidth = Math.max(1, 0.05 * k); ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+    const shadow = (w) => { ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.beginPath(); ctx.ellipse(0, 0, w * k, w * 0.18 * k, 0, 0, Math.PI * 2); ctx.fill(); };
+    const tri = (x1, y1, x2, y2, x3, y3, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x1 * k, y1 * k); ctx.lineTo(x2 * k, y2 * k); ctx.lineTo(x3 * k, y3 * k); ctx.fill(); };
+    const rect = (x, y, w, hh, c) => { ctx.fillStyle = c; ctx.fillRect(x * k, y * k, w * k, hh * k); };
+    const circ = (x, y, r, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x * k, y * k, r * k, 0, Math.PI * 2); ctx.fill(); };
     if (this.theme === 'snow') {
-      if (variant === 0) { // 눈사람
+      if (v === 0) { // 눈사람
+        shadow(0.5);
         ctx.fillStyle = '#fff';
         ctx.beginPath(); ctx.arc(0, -0.45 * k, 0.45 * k, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.beginPath(); ctx.arc(0, -1.1 * k, 0.32 * k, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#ff7b00'; ctx.beginPath(); ctx.moveTo(0, -1.1 * k); ctx.lineTo(side * -0.35 * k, -1.05 * k); ctx.lineTo(0, -1.0 * k); ctx.fill();
-        ctx.fillStyle = '#e63946'; ctx.fillRect(-0.3 * k, -0.85 * k, 0.6 * k, 0.1 * k);
+        rect(-0.3, -0.85, 0.6, 0.1, '#e63946');
+        rect(-0.22, -1.62, 0.44, 0.22, '#2b2d42'); rect(-0.32, -1.42, 0.64, 0.06, '#2b2d42');
+      } else if (v === 5) { // 통나무집
+        shadow(1.3);
+        rect(-1.1, -1.1, 2.2, 1.1, '#8b5a2b');
+        for (let i = 1; i < 4; i++) rect(-1.1, -1.1 + i * 0.27, 2.2, 0.04, '#6b4226');
+        rect(-0.25, -0.7, 0.5, 0.7, '#4a2c17'); rect(0.45, -0.85, 0.4, 0.35, '#ffe08a');
+        tri(-1.35, -1.05, 0, -2.0, 1.35, -1.05, '#7a3b2e'); tri(-1.4, -1.0, 0, -2.05, 1.4, -1.0, 'rgba(255,255,255,0.9)');
+        tri(-1.2, -1.15, 0, -1.9, 1.2, -1.15, '#a14a3a');
+        rect(0.55, -2.0, 0.25, 0.55, '#6b4226'); circ(0.68, -2.25, 0.18, 'rgba(255,255,255,0.7)');
+      } else if (v === 6) { // 눈 덮인 바위
+        shadow(0.8);
+        ctx.fillStyle = '#7d8799'; ctx.beginPath(); ctx.ellipse(0, -0.35 * k, 0.85 * k, 0.5 * k, 0, Math.PI, 0); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(0, -0.62 * k, 0.6 * k, 0.22 * k, 0, Math.PI, 0); ctx.fill();
+      } else if (v === 7) { // 슬라럼 깃발
+        [-0.5, 0.5].forEach((x, i) => { rect(x - 0.04, -1.5, 0.08, 1.5, '#444'); tri(x, -1.5, x + side * -0.6, -1.3, x, -1.1, i ? '#3a86ff' : '#ff4d6d'); });
+      } else if (v === 8) { // 펭귄
+        shadow(0.4);
+        ctx.fillStyle = '#1e293b'; ctx.beginPath(); ctx.ellipse(0, -0.5 * k, 0.32 * k, 0.5 * k, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(0, -0.42 * k, 0.2 * k, 0.36 * k, 0, 0, Math.PI * 2); ctx.fill();
+        circ(-0.09, -0.78, 0.04, '#111'); circ(0.09, -0.78, 0.04, '#111');
+        tri(-0.08, -0.7, 0.08, -0.7, 0, -0.6, '#ff9f1c'); rect(-0.22, -0.04, 0.16, 0.06, '#ff9f1c'); rect(0.06, -0.04, 0.16, 0.06, '#ff9f1c');
       } else { // 눈 덮인 전나무
         const t = 1 + (h % 3) * 0.25;
-        ctx.fillStyle = '#6b4226'; ctx.fillRect(-0.12 * k, -0.5 * k, 0.24 * k, 0.5 * k);
+        shadow(0.8 * t);
+        rect(-0.12, -0.5, 0.24, 0.5, '#6b4226');
         for (let j = 0; j < 3; j++) {
-          const yb = -(0.4 + j * 0.7) * k * t, w = (1.0 - j * 0.25) * k * t;
-          ctx.fillStyle = '#1f6f50'; ctx.beginPath(); ctx.moveTo(-w, yb); ctx.lineTo(0, yb - 1.0 * k * t); ctx.lineTo(w, yb); ctx.fill();
-          ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(-w * 0.45, yb - 0.55 * k * t); ctx.lineTo(0, yb - 1.0 * k * t); ctx.lineTo(w * 0.45, yb - 0.55 * k * t); ctx.fill();
+          const yb = -(0.4 + j * 0.7) * t, w = (1.0 - j * 0.25) * t;
+          tri(-w, yb, 0, yb - 1.0 * t, w, yb, '#1f6f50');
+          tri(-w * 0.45, yb - 0.55 * t, 0, yb - 1.0 * t, w * 0.45, yb - 0.55 * t, '#ffffff');
         }
       }
     } else if (this.theme === 'falls') {
-      if (variant < 2) { // 바위
+      if (v < 2) { // 바위
         ctx.fillStyle = '#8d99ae'; ctx.beginPath(); ctx.ellipse(0, -0.3 * k, 0.8 * k, 0.45 * k, 0, Math.PI, 0); ctx.fill(); ctx.stroke();
         ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.beginPath(); ctx.ellipse(0, 0, 1.0 * k, 0.12 * k, 0, 0, Math.PI * 2); ctx.fill();
+      } else if (v === 5) { // 꽃덤불
+        shadow(0.8);
+        [[-0.45, -0.35, 0.45], [0.4, -0.38, 0.42], [0, -0.6, 0.5]].forEach(([x, y, r]) => circ(x, y, r, '#2d9c4a'));
+        [[-0.5, -0.55, '#ff4d6d'], [0.3, -0.7, '#ffd60a'], [0.05, -0.95, '#ff70a6'], [0.55, -0.4, '#ff4d6d'], [-0.2, -0.3, '#fff']].forEach(([x, y, c]) => { circ(x, y, 0.13, c); circ(x, y, 0.05, '#ffd60a'); });
+      } else if (v === 6) { // 모래에 꽂힌 서핑보드
+        ctx.fillStyle = '#f5d9a3'; ctx.beginPath(); ctx.ellipse(0, 0, 0.9 * k, 0.2 * k, 0, 0, Math.PI * 2); ctx.fill();
+        [[-0.3, '#ff9f1c', -0.15], [0.3, '#3a86ff', 0.12]].forEach(([x, c, rot]) => {
+          ctx.save(); ctx.translate(x * k, 0); ctx.rotate(rot);
+          ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(0, -0.9 * k, 0.22 * k, 0.95 * k, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#fff'; ctx.fillRect(-0.03 * k, -1.75 * k, 0.06 * k, 1.6 * k); ctx.restore();
+        });
+      } else if (v === 7) { // 원두막
+        shadow(1.2);
+        [-0.9, 0.9].forEach((x) => rect(x - 0.07, -1.5, 0.14, 1.5, '#8b5a2b'));
+        tri(-1.4, -1.4, 0, -2.3, 1.4, -1.4, '#d4a373'); tri(-1.4, -1.4, 0, -2.3, 0, -1.4, '#c08552');
+        for (let i = -3; i <= 3; i++) rect(i * 0.4 - 0.02, -1.45, 0.04, 0.25, '#a0703e');
+      } else if (v === 8) { // 부표 기둥
+        rect(-0.08, -1.2, 0.16, 1.2, '#8b5a2b');
+        circ(0, -1.25, 0.28, '#ff4d6d'); rect(-0.28, -1.3, 0.56, 0.1, '#fff');
       } else { // 야자수
         const t = 1 + (h % 3) * 0.2;
+        shadow(0.7);
         ctx.strokeStyle = '#8b5a2b'; ctx.lineWidth = 0.22 * k; ctx.lineCap = 'round';
         ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(side * -0.4 * k, -1.4 * k * t, side * -0.2 * k, -2.6 * k * t); ctx.stroke();
         ctx.fillStyle = '#2d9c4a';
@@ -203,19 +259,32 @@ export class RaceScene {
         ctx.fillStyle = '#7a4e1d'; ctx.beginPath(); ctx.arc(tx, ty + 0.15 * k, 0.14 * k, 0, Math.PI * 2); ctx.fill();
       }
     } else {
-      if (variant < 3) { // 가로등
-        ctx.fillStyle = '#9aa5b1'; ctx.fillRect(-0.06 * k, -3.2 * k, 0.12 * k, 3.2 * k);
-        ctx.fillRect(side > 0 ? -1.0 * k : 0, -3.2 * k, 1.0 * k, 0.1 * k);
-        ctx.fillStyle = '#fff3b0'; ctx.fillRect(side > 0 ? -1.05 * k : 0.75 * k, -3.15 * k, 0.3 * k, 0.12 * k);
-      } else if (variant === 3) { // 표지판
-        ctx.fillStyle = '#9aa5b1'; ctx.fillRect(-0.05 * k, -1.8 * k, 0.1 * k, 1.8 * k);
-        ctx.fillStyle = '#1d6fd1'; ctx.fillRect(-0.9 * k, -2.6 * k, 1.8 * k, 0.9 * k);
+      if (v < 3) { // 가로등
+        rect(-0.06, -3.2, 0.12, 3.2, '#9aa5b1');
+        rect(side > 0 ? -1.0 : 0, -3.2, 1.0, 0.1, '#9aa5b1');
+        rect(side > 0 ? -1.05 : 0.75, -3.15, 0.3, 0.12, '#fff3b0');
+      } else if (v === 3) { // 표지판
+        rect(-0.05, -1.8, 0.1, 1.8, '#9aa5b1');
+        rect(-0.9, -2.6, 1.8, 0.9, '#1d6fd1');
         ctx.fillStyle = '#fff'; ctx.font = `800 ${0.32 * k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText('수학 IC', 0, -2.15 * k);
+      } else if (v === 6) { // 수학 광고판
+        [-1.0, 1.0].forEach((x) => rect(x - 0.07, -1.9, 0.14, 1.9, '#6c757d'));
+        rect(-1.6, -3.3, 3.2, 1.5, '#ffffff'); rect(-1.6, -3.3, 3.2, 0.3, ['#ff4d6d', '#3a86ff', '#2bb673'][h % 3]);
+        ctx.fillStyle = '#1e293b'; ctx.font = `900 ${0.42 * k}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(['a² + b² = c²', 'π ≈ 3.14', '2 × 3 = 6', 'y = ax', '1 + 1 = 2'][(h >>> 4) % 5], 0, -2.4 * k);
+      } else if (v === 7) { // 버스 정류장
+        shadow(1.1);
+        rect(-1.0, -1.9, 0.08, 1.9, '#6c757d'); rect(0.92, -1.9, 0.08, 1.9, '#6c757d');
+        rect(-1.15, -2.05, 2.3, 0.18, '#1d6fd1'); ctx.globalAlpha = 0.35; rect(-1.0, -1.85, 2.0, 1.3, '#bde0fe'); ctx.globalAlpha = 1;
+        rect(-0.8, -0.55, 1.6, 0.12, '#8b5a2b');
+        rect(1.15, -2.4, 0.08, 2.4, '#6c757d'); circ(1.19, -2.5, 0.25, '#2bb673');
+      } else if (v === 8) { // 꼬깔콘
+        [-0.4, 0.1, 0.55].forEach((x) => { tri(x - 0.2, 0, x, -0.6, x + 0.2, 0, '#ff7b00'); rect(x - 0.13, -0.32, 0.26, 0.08, '#fff'); });
       } else { // 가로수
-        ctx.fillStyle = '#7a4e1d'; ctx.fillRect(-0.1 * k, -1 * k, 0.2 * k, 1 * k);
-        ctx.fillStyle = '#3e9e4f'; ctx.beginPath(); ctx.arc(0, -1.5 * k, 0.75 * k, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#56b762'; ctx.beginPath(); ctx.arc(-0.2 * k, -1.7 * k, 0.4 * k, 0, Math.PI * 2); ctx.fill();
+        shadow(0.8);
+        rect(-0.1, -1, 0.2, 1, '#7a4e1d');
+        circ(0, -1.5, 0.75, '#3e9e4f'); circ(-0.2, -1.7, 0.4, '#56b762');
       }
     }
     ctx.restore();
@@ -229,10 +298,16 @@ export class RaceScene {
     const n = this.lanes;
     const b = splitBoundary(n);
     const c0 = this.curveAt(KART_Z);
-    for (let y = Math.floor(h0) + 1; y < H; y += step) {
-      const z = (this.camY * this.s) / (y - h0);
-      if (z > Z_MAX * 1.6) continue;
-      const k = this.s / z;
+    // 가까운 곳부터 먼 곳으로 띠를 그리고, 앞쪽 언덕에 가려진 띠는 건너뜀 (javascript-racer 방식)
+    let maxy = H; const clipZ = [], clipY = [];
+    let zc = Math.max(0.3, (this.camY * this.s) / (H - h0) * 0.9);
+    while (zc < Z_MAX * 1.6 && maxy > 0) {
+      const z = zc, e = this.elevAt(z), k = this.s / z;
+      zc += Math.min(3, Math.max(0.03, (step * z * z) / (Math.max(0.6, this.camY - e) * this.s)));
+      const yf = h0 + (this.camY - e) * k;
+      if (yf >= maxy) { clipZ.push(z); clipY.push(maxy); continue; }
+      const y = Math.max(0, Math.floor(yf)), hh = maxy - y; maxy = y;
+      clipZ.push(z); clipY.push(maxy);
       const s = this.sAt(z);
       const sm = ((s % TRACK_LEN) + TRACK_LEN) % TRACK_LEN;
       const stripe = Math.floor((s + 1000) / SEG) & 1;
@@ -240,42 +315,42 @@ export class RaceScene {
       const cx = W / 2 + (this.curveAt(z) - c0 - this.camX) * k;
       const X = (wx) => cx + wx * k;
       const left = -R - w / 2, right = R + w / 2;
-      ctx.fillStyle = P.off[stripe]; ctx.fillRect(0, y, W, step);
-      ctx.fillStyle = P.road[stripe]; ctx.fillRect(X(left), y, (right - left) * k, step);
+      ctx.fillStyle = P.off[stripe]; ctx.fillRect(0, y, W, hh);
+      ctx.fillStyle = P.road[stripe]; ctx.fillRect(X(left), y, (right - left) * k, hh);
       // 테마 질감
       if (this.theme === 'falls') {
         const hsh = hashStr(Math.floor((s + 1000) / 1.3)) % 1000;
-        if (hsh < 260) { ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.fillRect(X(left) + ((hsh * 7) % 100) / 100 * (right - left) * k, y, R * 0.25 * k, step); }
+        if (hsh < 260) { ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.fillRect(X(left) + ((hsh * 7) % 100) / 100 * (right - left) * k, y, R * 0.25 * k, hh); }
       } else if (this.theme === 'snow') {
         const hsh = hashStr(Math.floor((s + 1000) / 0.9)) % 1000;
-        if (hsh < 180) { ctx.fillStyle = 'rgba(150,190,230,0.35)'; ctx.fillRect(X(left) + ((hsh * 13) % 100) / 100 * (right - left) * k, y, R * 0.08 * k, step); }
+        if (hsh < 180) { ctx.fillStyle = 'rgba(150,190,230,0.35)'; ctx.fillRect(X(left) + ((hsh * 13) % 100) / 100 * (right - left) * k, y, R * 0.08 * k, hh); }
       }
       const rw = 0.28 * k;
       ctx.fillStyle = P.rumble[stripe];
-      ctx.fillRect(X(left) - rw, y, rw, step); ctx.fillRect(X(right), y, rw, step);
+      ctx.fillRect(X(left) - rw, y, rw, hh); ctx.fillRect(X(right), y, rw, hh);
       // 갈래길 가운데 섬
       if (w > 0.03) {
-        ctx.fillStyle = P.island[stripe]; ctx.fillRect(X(b - w / 2), y, w * k, step);
+        ctx.fillStyle = P.island[stripe]; ctx.fillRect(X(b - w / 2), y, w * k, hh);
         ctx.fillStyle = P.rumble[stripe];
         const ir = Math.min(w / 2, 0.22) * k;
-        ctx.fillRect(X(b - w / 2), y, ir, step); ctx.fillRect(X(b + w / 2) - ir, y, ir, step);
+        ctx.fillRect(X(b - w / 2), y, ir, hh); ctx.fillRect(X(b + w / 2) - ir, y, ir, hh);
       }
       // 출발·결승선 (매 바퀴)
       if (sm < 1.6 || st.startLine && z > 4.2 && z < 5.4) {
         const cells = 14; const cw = ((right - left) * k) / cells;
-        for (let i = 0; i < cells; i++) { ctx.fillStyle = (i + Math.floor(z * 3)) % 2 ? '#111' : '#fff'; ctx.fillRect(X(left) + i * cw, y, cw, step); }
+        for (let i = 0; i < cells; i++) { ctx.fillStyle = (i + Math.floor(z * 3)) % 2 ? '#111' : '#fff'; ctx.fillRect(X(left) + i * cw, y, cw, hh); }
       }
       // 가속 발판 (한 코스 안에만, 화살표는 앞쪽을 가리킴)
       for (const pad of PADS) {
         if (sm >= pad.s && sm < pad.s + 6) for (const pl of padLanes(pad, n, Math.floor(s / TRACK_LEN))) {
           const px = laneXAt(pl, n, w);
           const hw = (R / n) * 0.78;
-          ctx.fillStyle = '#00b4d8'; ctx.fillRect(X(px - hw), y, 2 * hw * k, step);
+          ctx.fillStyle = '#00b4d8'; ctx.fillRect(X(px - hw), y, 2 * hw * k, hh);
           const f = 1 - ((sm - pad.s) % 1.5) / 1.5;
           ctx.fillStyle = '#ffffff';
           const ax = hw * 0.75 * f;
-          ctx.fillRect(X(px - 0.07 - ax), y, 0.14 * k, step); ctx.fillRect(X(px - 0.07 + ax), y, 0.14 * k, step);
-          ctx.fillStyle = '#ffe14d'; ctx.fillRect(X(px - hw), y, 0.08 * k, step); ctx.fillRect(X(px + hw - 0.08), y, 0.08 * k, step);
+          ctx.fillRect(X(px - 0.07 - ax), y, 0.14 * k, hh); ctx.fillRect(X(px - 0.07 + ax), y, 0.14 * k, hh);
+          ctx.fillStyle = '#ffe14d'; ctx.fillRect(X(px - hw), y, 0.08 * k, hh); ctx.fillRect(X(px + hw - 0.08), y, 0.08 * k, hh);
         }
       }
       // 맵별 장애물 바닥 (눈더미 / 돌부리 자리 / 흙탕물 웅덩이)
@@ -287,21 +362,21 @@ export class RaceScene {
           const edge = Math.min(1, rel / 1.6, (hz.len - rel) / 1.6);
           if (hz.kind === 'snowdrift') {
             const hw = full * (0.55 + 0.45 * edge) + Math.sin(rel * 2.3 + hl) * 0.06;
-            ctx.fillStyle = '#7fa3cf'; ctx.fillRect(X(px - hw - 0.14), y, (2 * hw + 0.28) * k, step);
-            ctx.fillStyle = stripe ? '#ffffff' : '#f1f7ff'; ctx.fillRect(X(px - hw), y, 2 * hw * k, step);
-            if ((Math.floor(rel * 2.5) + hl) % 3 === 0) { ctx.fillStyle = '#b9d0ec'; ctx.fillRect(X(px - hw * (0.5 + 0.3 * Math.sin(rel * 1.3))), y, hw * 0.45 * k, step); ctx.fillRect(X(px + hw * 0.2), y, hw * 0.3 * k, step); }
+            ctx.fillStyle = '#7fa3cf'; ctx.fillRect(X(px - hw - 0.14), y, (2 * hw + 0.28) * k, hh);
+            ctx.fillStyle = stripe ? '#ffffff' : '#f1f7ff'; ctx.fillRect(X(px - hw), y, 2 * hw * k, hh);
+            if ((Math.floor(rel * 2.5) + hl) % 3 === 0) { ctx.fillStyle = '#b9d0ec'; ctx.fillRect(X(px - hw * (0.5 + 0.3 * Math.sin(rel * 1.3))), y, hw * 0.45 * k, hh); ctx.fillRect(X(px + hw * 0.2), y, hw * 0.3 * k, hh); }
           } else if (hz.kind === 'mud') {
             const u = Math.min(1, rel / hz.len) * 2 - 1;            // -1 ~ 1 (타원 모양)
             const hw = full * Math.sqrt(Math.max(0, 1 - u * u)) * 0.95 + 0.05;
-            ctx.fillStyle = '#4a3220'; ctx.fillRect(X(px - hw - 0.07), y, (2 * hw + 0.14) * k, step);
-            ctx.fillStyle = '#6b4a2b'; ctx.fillRect(X(px - hw), y, 2 * hw * k, step);
+            ctx.fillStyle = '#4a3220'; ctx.fillRect(X(px - hw - 0.07), y, (2 * hw + 0.14) * k, hh);
+            ctx.fillStyle = '#6b4a2b'; ctx.fillRect(X(px - hw), y, 2 * hw * k, hh);
             if (u > -0.55 && u < 0.1) { // 하늘이 비친 물빛
               const hv = hw * 0.45 * Math.sqrt(Math.max(0, 1 - ((u + 0.22) / 0.33) ** 2));
-              ctx.fillStyle = 'rgba(190,210,225,0.55)'; ctx.fillRect(X(px - hw * 0.25 - hv), y, 2 * hv * k, step);
+              ctx.fillStyle = 'rgba(190,210,225,0.55)'; ctx.fillRect(X(px - hw * 0.25 - hv), y, 2 * hv * k, hh);
             }
           } else {
             const hw = full * 0.7 * (0.5 + 0.5 * edge);
-            ctx.fillStyle = 'rgba(40,60,70,0.45)'; ctx.fillRect(X(px - hw), y, 2 * hw * k, step);
+            ctx.fillStyle = 'rgba(40,60,70,0.45)'; ctx.fillRect(X(px - hw), y, 2 * hw * k, hh);
           }
         }
       }
@@ -313,7 +388,7 @@ export class RaceScene {
         for (let i = 0; i < n; i++) {
           const lx = laneXAt(i, n, w);
           ctx.globalAlpha = a; ctx.fillStyle = LANE_COLORS[i];
-          ctx.fillRect(X(lx - half + 0.06), y, (2 * half - 0.12) * k, step);
+          ctx.fillRect(X(lx - half + 0.06), y, (2 * half - 0.12) * k, hh);
         }
         ctx.globalAlpha = 1;
       }
@@ -324,17 +399,20 @@ export class RaceScene {
         for (let i = 1; i < n; i++) {
           const base = -R + (i * 2 * R) / n;
           if (w > 0.03 && Math.abs(base - b) < 1e-6) continue;
-          ctx.fillRect(X(spreadX(base, w, n)) - (lw / 2) * k, y, lw * k, step);
+          ctx.fillRect(X(spreadX(base, w, n)) - (lw / 2) * k, y, lw * k, hh);
         }
       }
       // 고가도로 아래: 그쪽 갈래는 위에 따로 그리므로 바닥은 그늘진 땅으로
       const zone = w > 0.03 ? zoneAt(s) : null;
       if (zone && zone.kind === 'overpass' && overpassElev(s) > 0.02) {
         const x1 = zone.side > 0 ? b + w / 2 : left - 0.3, x2 = zone.side > 0 ? right + 0.3 : b - w / 2;
-        ctx.fillStyle = P.off[stripe]; ctx.fillRect(X(x1), y, (x2 - x1) * k, step);
-        ctx.fillStyle = 'rgba(0,0,0,0.13)'; ctx.fillRect(X(x1), y, (x2 - x1) * k, step);
+        ctx.fillStyle = P.off[stripe]; ctx.fillRect(X(x1), y, (x2 - x1) * k, hh);
+        ctx.fillStyle = 'rgba(0,0,0,0.13)'; ctx.fillRect(X(x1), y, (x2 - x1) * k, hh);
       }
     }
+    this.clipZ = clipZ; this.clipY = clipY;
+    // 언덕 너머(골짜기 아래로 사라진 길) — 먼 들판으로 채움
+    if (maxy > h0) { ctx.fillStyle = P.off[0]; ctx.fillRect(0, h0, W, maxy - h0 + 1); }
     // 원경 안개
     const fog = ctx.createLinearGradient(0, h0, 0, h0 + (H - h0) * 0.22);
     fog.addColorStop(0, P.fog); fog.addColorStop(1, 'rgba(255,255,255,0)');
@@ -468,7 +546,7 @@ export class RaceScene {
 
   // ── 길가 오브젝트 ──
   roadsideObjects(st, list) {
-    const sp = 9;
+    const sp = 7;
     const base = Math.floor(st.dist / sp);
     const b = splitBoundary(this.lanes);
     for (let i = 1; i < Z_MAX / sp; i++) {
@@ -480,8 +558,8 @@ export class RaceScene {
       const side = idx % 2 ? 1 : -1;
       const x = side * (R + w / 2 + 1.2 + (h % 100) / 40);
       list.push({ z, draw: () => this.drawProp(x, z, h, side) });
-      if (h % 5 === 0) list.push({ z: z + 0.5, draw: () => this.drawProp(-x - side * 0.8, z + 0.5, h >> 3, -side) });
-      if (w > 1.7 && idx % 2 === 0) list.push({ z: z + 0.2, draw: () => this.drawProp(b, z + 0.2, (h >> 5) | 1, side, 0.55) });
+      if (h % 5 === 0) list.push({ z: z + 0.5, draw: () => this.drawProp(-x - side * 0.8, z + 0.5, h >>> 3, -side) });
+      if (w > 1.7 && idx % 2 === 0) list.push({ z: z + 0.2, draw: () => this.drawProp(b, z + 0.2, (h >>> 5) | 1, side, 0.55) });
     }
   }
 
@@ -791,6 +869,7 @@ export class RaceScene {
     this.camY = this.camH + (st.camElev || 0);
     const { ctx, W, H } = this;
     this.buildCurve(st.dist);
+    this.hill0 = hillAt(st.dist);
     // 카메라: 기본은 캐릭터를 65% 따라가고, 터널·고가도로처럼 갈라진 길에서는 그 길 안에 머묾
     let camT = st.playerX * 0.65;
     const zn = zoneAt(st.dist), wz = splitWidthAt(st.dist);
@@ -841,7 +920,11 @@ export class RaceScene {
       if (z < 1.3 || z > 90) return;
       objs.push({ z, draw: () => { const p = this.project(o.x, surfaceH(o.x, this.sAt(z), this.lanes), z); drawRider(ctx, p.x, p.y, p.k, { ...o, av: o.avatar, t: this.time + (o.seed || 0), moving: true, speedRatio: 1 }); } });
     });
-    objs.sort((a, b) => b.z - a.z).forEach((o) => o.draw());
+    objs.sort((a, b) => b.z - a.z).forEach((o) => {
+      // 언덕 너머 물체는 앞 언덕선 위쪽만 보이게
+      const cy = this.clipAt(o.z), gy = this.h0 + (this.camY - this.elevAt(o.z)) * (this.s / o.z);
+      if (cy < gy - 1) { ctx.save(); ctx.beginPath(); ctx.rect(-W, -H, W * 3, H + cy); ctx.clip(); o.draw(); ctx.restore(); } else o.draw();
+    });
     const me = this.project(st.playerX, st.camElev || 0, KART_Z);
     drawRider(ctx, me.x, me.y, me.k, { ...st.me, av: st.me.avatar, t: this.time, lean: st.lean, boost: st.boost, moving: st.speed > 1, speedRatio: st.speed / 25 });
     this.updateParticles(st, dt);
